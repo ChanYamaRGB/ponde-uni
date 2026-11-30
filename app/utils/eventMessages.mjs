@@ -34,7 +34,7 @@ const EVENTS = [
   {
     id: "kop8th",
     start: "2026-12-04",
-    end: "2026-12-19",
+    end: "2026-12-20",
     file: "kop8th.png"
   }
 ];
