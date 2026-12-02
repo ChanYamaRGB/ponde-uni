@@ -129,82 +129,141 @@ async function getUserData(channel, userId) {
   return all.find(d => d.data.id === userId);
 }
 
-async function createRankingImage(
-  sorted,
-  nicknames,
-  guild
-) {
-  const width = 600;
-  const height = 150 + (sorted.length * 40);
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
 
-  const canvas = createCanvas(width, height);
+// rows: [{ name, points, usable }]（累計ポイント順、上位20件まで）
+async function createRankingImage(rows) {
+  const W = 640;
+  const PAD = 28;
+  const TITLE_H = 122;
+  const POD_H = 70;
+  const ROW_H = 48;
+  const BOT = 26;
+  const podCount = Math.min(3, rows.length);
+  const H = TITLE_H + POD_H * podCount + ROW_H * (rows.length - podCount) + BOT;
+  const maxPoints = rows[0]?.points || 1;
+  const fmt = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+  const canvas = createCanvas(W, H);
   const ctx = canvas.getContext("2d");
 
-  // 背景
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, width, height);
+  // 背景（白→薄い青のグラデーション）
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#ffffff");
+  bg.addColorStop(1, "#eef2f9");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
 
-  // --- 1ヶ月前の年月を計算 ---
+  // --- 1ヶ月前の年月を計算（タイトル用） ---
   const date = new Date();
   date.setMonth(date.getMonth() - 1); // 1ヶ月前に戻す
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1;  // 月は0から始まるので+1する
-  const titleText = `貢献度ランキング（${year}年${month}月現在）`;
+  const titleText = `貢献度ランキング（${date.getFullYear()}年${date.getMonth() + 1}月現在）`;
 
   // タイトル
-  ctx.fillStyle = "#000000";
-  ctx.font = "bold 28px 'Noto Sans JP'";
-  ctx.fillText(titleText, 20, 50);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#182238";
+  ctx.font = "bold 27px 'Noto Sans JP'";
+  ctx.fillText(titleText, PAD, 52);
 
-  // ヘッダー
-  ctx.fillStyle = "#000000";
-  ctx.font = "22px 'Noto Sans JP'";
-  ctx.fillText("順位", 30, 100);
-  ctx.fillText("ユーザー", 100, 100);
-  ctx.fillText("累計", 350, 100);
-  ctx.fillText("使用可能", 460, 100);
-  ctx.strokeStyle = "#555";
-  ctx.beginPath();
-  ctx.moveTo(20, 110);
-  ctx.lineTo(580, 110);
-  ctx.stroke();
+  ctx.fillStyle = "#68738a";
+  ctx.font = "14px 'Noto Sans JP'";
+  ctx.fillText(
+    rows.length >= 20
+      ? "累計ポイント順 ・ 上位20名"
+      : `累計ポイント順 ・ 全${rows.length}名`,
+    PAD,
+    80
+  );
 
-  let rank = 1;
+  // 金のライン
+  ctx.fillStyle = "#f1c40f";
+  ctx.fillRect(PAD, 94, W - PAD * 2, 3);
 
-  for (const { data } of sorted) {
+  // 列見出し
+  ctx.fillStyle = "#8490a6";
+  ctx.font = "bold 15px 'Noto Sans JP'";
+  ctx.textAlign = "right";
+  ctx.fillText("累計", 472, 112);
+  ctx.fillText("使用可能", W - PAD, 112);
+  ctx.textAlign = "left";
 
-    let displayName = nicknames[data.id];
+  const MEDAL = ["#d9a62e", "#a8b0bc", "#c47b4a"];
+  const POD_FILL = [
+    "rgba(224,170,62,0.15)",
+    "rgba(150,160,175,0.14)",
+    "rgba(205,127,50,0.15)"
+  ];
+  const BAR_TOP = ["#e3a81c", "#93a1b3", "#cf8138"];
 
-    if (!displayName) {
-      try {
-        const member =
-          await guild.members.fetch(data.id);
+  let y = TITLE_H;
 
-        displayName =
-          member.nickname ??
-          member.user.username;
+  rows.forEach((row, i) => {
+    const rank = i + 1;
+    const pod = rank <= 3;
+    const h = pod ? POD_H : ROW_H;
+    const cy = y + h / 2;
 
-      } catch {
-        displayName = "Unknown";
-      }
+    // 行の背景（上位3名は色付き、4位以降は1行おきに薄い帯）
+    if (pod) {
+      ctx.fillStyle = POD_FILL[i];
+      roundRectPath(ctx, PAD - 8, y + 4, W - (PAD - 8) * 2, h - 8, 12);
+      ctx.fill();
+    } else if (i % 2 === 1) {
+      ctx.fillStyle = "#f1f4f9";
+      roundRectPath(ctx, PAD - 8, y + 2, W - (PAD - 8) * 2, h - 4, 8);
+      ctx.fill();
     }
 
-    const y = 140 + ((rank - 1) * 40);
-
-    ctx.fillStyle = "#000000";
-
-    // --- 順位とユーザー名は左揃え ---
+    // 順位バッジ
+    const br = pod ? 20 : 15;
+    ctx.beginPath();
+    ctx.arc(PAD + br - 6, cy, br, 0, Math.PI * 2);
+    ctx.fillStyle = pod ? MEDAL[i] : "#e6ebf3";
+    ctx.fill();
+    ctx.fillStyle = pod ? "#ffffff" : "#54627c";
+    ctx.font = `bold ${pod ? 20 : 14}px 'Noto Sans JP'`;
+    ctx.textAlign = "center";
+    ctx.fillText(String(rank), PAD + br - 6, cy + (pod ? 7 : 5));
     ctx.textAlign = "left";
-    ctx.fillText(`${rank}`, 30, y);
-    ctx.fillText(displayName, 100, y);
 
-    // --- 数値はカンマ区切りにして右揃え ---
+    const nx = PAD + 58;
+
+    // ユーザー名
+    ctx.fillStyle = "#1d2637";
+    ctx.font = pod ? "bold 22px 'Noto Sans JP'" : "19px 'Noto Sans JP'";
+    ctx.fillText(row.name, nx, pod ? cy - 2 : cy - 1, 300);
+
+    // ポイントバー（1位の累計を100%とする）
+    const bw = 452 - nx;
+    const bh = pod ? 7 : 5;
+    const by = pod ? cy + 12 : cy + 8;
+    ctx.fillStyle = "rgba(24,34,56,0.08)";
+    roundRectPath(ctx, nx, by, bw, bh, bh / 2);
+    ctx.fill();
+    ctx.fillStyle = pod ? BAR_TOP[i] : "#4f7fe0";
+    roundRectPath(ctx, nx, by, Math.max(bh, (bw * row.points) / maxPoints), bh, bh / 2);
+    ctx.fill();
+
+    // 累計・使用可能（カンマ区切り、右揃え）
     ctx.textAlign = "right";
-    ctx.fillText(data.points.toLocaleString(), 400, y);
-    ctx.fillText(data.usable.toLocaleString(), 550, y);
+    ctx.fillStyle = "#1d2637";
+    ctx.font = `bold ${pod ? 25 : 20}px 'Noto Sans JP'`;
+    ctx.fillText(fmt(row.points), 472, pod ? cy - 2 : cy - 1);
+    ctx.fillStyle = "#45536c";
+    ctx.font = `${pod ? 19 : 17}px 'Noto Sans JP'`;
+    ctx.fillText(fmt(row.usable), W - PAD, pod ? cy - 2 : cy - 1);
+    ctx.textAlign = "left";
 
-    rank++;
-  }
+    y += h;
+  });
 
   return canvas.toBuffer("image/png");
 }
@@ -529,41 +588,55 @@ export async function execute(interaction) {
 
     const allData = await getAllUserData(channel);
 
-    if (allData.length === 0) {
+    // サーバーに参加していないメンバーはランキングに表示しない
+    const rows = [];
+
+    for (const { data } of allData) {
+      let member = null;
+
+      try {
+        member = await interaction.guild.members.fetch(data.id);
+      } catch {
+        member = null;
+      }
+
+      if (!member) continue;
+
+      rows.push({
+        name: nicknames[data.id] ?? member.nickname ?? member.user.username,
+        points: data.points,
+        usable: data.usable
+      });
+    }
+
+    if (rows.length === 0) {
       return interaction.editReply(
         "まだポイントデータがありません。"
       );
     }
 
-    const sorted = allData
-      .sort((a, b) =>
-        b.data.points - a.data.points
-      )
+    const sorted = rows
+      .sort((a, b) => b.points - a.points)
       .slice(0, 20);
 
-    const imageBuffer =
-  await createRankingImage(
-    sorted,
-    nicknames,
-    interaction.guild
-  );
+    const imageBuffer = await createRankingImage(sorted);
 
-const attachment =
-  new AttachmentBuilder(
-    imageBuffer,
-    { name: "ranking.png" }
-  );
+    const attachment =
+      new AttachmentBuilder(
+        imageBuffer,
+        { name: "ranking.png" }
+      );
 
-const embed =
-  new EmbedBuilder()
-    .setColor(0xf1c40f)
-    .setImage(
-      "attachment://ranking.png"
-    );
+    const embed =
+      new EmbedBuilder()
+        .setColor(0xf1c40f)
+        .setImage(
+          "attachment://ranking.png"
+        );
 
-return interaction.editReply({
-  embeds: [embed],
-  files: [attachment]
-});
+    return interaction.editReply({
+      embeds: [embed],
+      files: [attachment]
+    });
   }
 }
