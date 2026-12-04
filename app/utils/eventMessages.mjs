@@ -36,6 +36,12 @@ const EVENTS = [
     start: "2026-12-04",
     end: "2026-12-20",
     file: "kop8th.png"
+  },
+  {
+    id: "kaguya",
+    start: "2026-12-10",
+    end: "2027-02-03",
+    file: "kaguya.png"
   }
 ];
 
