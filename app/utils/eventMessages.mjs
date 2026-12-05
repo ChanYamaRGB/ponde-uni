@@ -42,6 +42,24 @@ const EVENTS = [
     start: "2026-12-10",
     end: "2027-02-03",
     file: "kaguya.png"
+  },
+  {
+    id: "tanoc",
+    start: "2026-12-10",
+    end: "2027-02-03",
+    file: "tanoc.png"
+  },
+  {
+    id: "danmeshi",
+    start: "2026-12-10",
+    end: "2027-02-03",
+    file: "danmeshi.png"
+  },
+  {
+    id: "datealive",
+    start: "2026-12-10",
+    end: "2027-02-03",
+    file: "datealive.png"
   }
 ];
 
