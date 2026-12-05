@@ -1,7 +1,19 @@
 const DB_CHANNEL_ID = "1465227812884578346";
 
-const TARGET_DATES = [22, 23, 29, 30];
 const TARGET_CHANNEL_ID = "1155482638493171782";
+
+// ブースト日は月ごとに決まる。キーは "YYYY-MM"、値はその月のブースト日の配列。
+// エントリのない月はブースト日なし（投稿しない）ため、
+// 投稿し終わった翌月は自動で空白になる。
+const BOOST_DATES_BY_MONTH = {
+  "2026-11": [22, 23, 29, 30]
+};
+
+function isBoostDay(date) {
+  const key =
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  return (BOOST_DATES_BY_MONTH[key] ?? []).includes(date.getDate());
+}
 
 function parseJSON(content) {
   try {
@@ -70,10 +82,8 @@ async function deletePost(client) {
 // 対象日以外で告知が残っていたら削除する（午前2時の削除が
 // Bot停止などで実行されなかった場合の保険）。
 export async function postOrDelete(client, now = new Date()) {
-  const today = now.getDate();
-
   /* ---------- 対象日：投稿 ---------- */
-  if (TARGET_DATES.includes(today)) {
+  if (isBoostDay(now)) {
     const ctx = await fetchContext(client);
     if (!ctx) return;
 
@@ -110,7 +120,7 @@ export async function deleteAfterBoostDay(client, now = new Date()) {
     now.getDate() - 1
   );
 
-  if (!TARGET_DATES.includes(yesterday.getDate())) return;
+  if (!isBoostDay(yesterday)) return;
 
   await deletePost(client);
 }
