@@ -1,21 +1,28 @@
+// 日替わりボーナスは月ごとに決まる。キーは "YYYY-MM"、値は曜日（0=日〜6=土）ごとのチャンネル名。
+// エントリのない月は空白となり、チャンネル名は "---" になる。
+const BONUS_BY_MONTH = {
+  "2026-12": {
+    0: "💰 マップのファボ x2倍", // 日
+    1: "🎲 マップマス数 +2", // 月
+    2: "🤩 キャラクター EXP x1.5倍", // 火
+    3: "🎲 マップマス数 +2", // 水
+    4: "💰 マップのファボ x2倍", // 木
+    5: "🎀 超アバターチャンス", // 金
+    6: "🤩 キャラクター EXP x1.5倍" // 土
+  }
+};
+// 🐧 ペンギンセレクション確定
+// 💰 マップのファボ x2倍
+// 🎲 マップマス数 +2
+// 🤩 キャラクター EXP x1.5倍
+// 🎀 超アバターチャンス
+
 export default function schedule_update(client) {
   const updateChannelName = async () => {
     const now = new Date();
-    const dayOfWeek = now.getDay();
-    const channelNames = {
-      0: "💰 マップのファボ x2倍", // 日
-      1: "🎲 マップマス数 +2", // 月
-      2: "🤩 キャラクター EXP x1.5倍", // 火
-      3: "🎲 マップマス数 +2", // 水
-      4: "💰 マップのファボ x2倍", // 木
-      5: "🎀 超アバターチャンス", // 金
-      6: "🤩 キャラクター EXP x1.5倍" // 土
-    };
-    // 🐧 ペンギンセレクション確定
-    // 💰 マップのファボ x2倍
-    // 🎲 マップマス数 +2
-    // 🤩 キャラクター EXP x1.5倍
-    // 🎀 超アバターチャンス
+    const monthKey =
+      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const channelName = BONUS_BY_MONTH[monthKey]?.[now.getDay()] ?? "---";
 
     const bonus_channelId = "1349297616839770122";
 
@@ -28,8 +35,8 @@ export default function schedule_update(client) {
         return;
       }
 
-      await channel.setName(channelNames[dayOfWeek]);
-      console.log(`チャンネル名を「${channelNames[dayOfWeek]}」に変更しました`);
+      await channel.setName(channelName);
+      console.log(`チャンネル名を「${channelName}」に変更しました`);
     } catch (error) {
       console.error("チャンネルの取得または変更に失敗しました:", error);
     }
