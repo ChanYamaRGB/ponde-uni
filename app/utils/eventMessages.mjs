@@ -10,7 +10,7 @@ const EVENTS = [
   {
     id: "pmarusama",
     start: "2026-10-22",
-    end: "2026-12-09",
+    end: "2026-12-30",
     file: "pmarusama.png"
   },
   {
@@ -22,13 +22,13 @@ const EVENTS = [
   {
     id: "gesen",
     start: "2026-10-29",
-    end: "2026-12-09",
+    end: "2026-12-30",
     file: "gesen.png"
   },
   {
     id: "musedash",
     start: "2026-10-29",
-    end: "2026-12-09",
+    end: "2026-12-30",
     file: "musedash.png"
   },
   {
@@ -60,6 +60,18 @@ const EVENTS = [
     start: "2026-12-10",
     end: "2027-02-03",
     file: "datealive.png"
+  },
+  {
+    id: "dokidoki",
+    start: "2026-12-10",
+    end: "2026-12-20",
+    file: "dokidoki.png"
+  },
+  {
+    id: "iyowa",
+    start: "2026-12-10",
+    end: "2026-12-20",
+    file: "iyowa.png"
   }
 ];
 
