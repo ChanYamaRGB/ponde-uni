@@ -6,7 +6,7 @@ import CommandsRegister from "./regist-commands.mjs";
 import schedule_update from './utils/schedule-update.mjs';
 import song_update from './utils/song-update.mjs';
 import boostDates from './utils/boostDates.mjs';
-import { updateEvents } from './utils/eventMessages.mjs';
+import { updateEvents, scheduleEventUpdates } from './utils/eventMessages.mjs';
 
 // Koyeb等のヘルスチェック／常駐確認用にポートを開けるだけのサーバー。
 // 以前あった「POSTが10回届いたら trigger() を呼ぶ」処理は、trigger が
@@ -169,9 +169,7 @@ client.on("ready", async () => {
   await schedule_update(client);
   await song_update(client, true);
   await updateEvents(client);
-  setInterval(async () => {
-    await updateEvents(client);
-  }, 10 * 60 * 1000);
+  scheduleEventUpdates(client);
 });
 
 client.on("guildCreate", updatePresence);
