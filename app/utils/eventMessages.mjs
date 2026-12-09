@@ -90,15 +90,37 @@ const EVENTS = [
 ];
 
 // 日本時間（JST）の今日を "YYYY-MM-DD" で返す。
-// 期間判定はこの文字列の比較で行うため、終了日は「その日の終わりまで」有効になる
-// （以前は new Date("2026-11-11") = UTC 0時と比較していたため、
-//   終了日の朝9時（JST）に消えてしまっていた）。
 function todayJstStr(nowMs = Date.now()) {
   const jst = new Date(nowMs + 9 * 60 * 60 * 1000);
   const y = jst.getUTCFullYear();
   const m = String(jst.getUTCMonth() + 1).padStart(2, "0");
   const d = String(jst.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+// "YYYY-MM-DD" の日本時間 hour:00 を表す時刻（ms）を返す。
+function jstDateTimeMs(dateStr, hour) {
+  return Date.parse(
+    `${dateStr}T${String(hour).padStart(2, "0")}:00:00+09:00`
+  );
+}
+
+// 次に日本時間 hour:00 になる時刻（ms）を返す。
+export function nextJstHourMs(hour, nowMs = Date.now()) {
+  const jst = new Date(nowMs + 9 * 60 * 60 * 1000);
+  let candidate =
+    Date.UTC(
+      jst.getUTCFullYear(),
+      jst.getUTCMonth(),
+      jst.getUTCDate(),
+      hour
+    ) - 9 * 60 * 60 * 1000;
+
+  if (candidate <= nowMs) {
+    candidate += 24 * 60 * 60 * 1000;
+  }
+
+  return candidate;
 }
 
 async function getEventDB(channel) {
@@ -130,7 +152,7 @@ async function getEventDB(channel) {
   return data;
 }
 
-export async function updateEvents(client) {
+export async function updateEvents(client, nowMs = Date.now()) {
 
   const postChannel =
     await client.channels.fetch(EVENT_CHANNEL_ID);
@@ -145,7 +167,7 @@ export async function updateEvents(client) {
     return;
   }
 
-  const today = todayJstStr();
+  const today = todayJstStr(nowMs);
 
   // DBは最初に1回だけ取得して全イベントで使い回す
   // （以前はイベントごと（6回）に100件取得を繰り返していた）
@@ -158,8 +180,15 @@ export async function updateEvents(client) {
 
     const dbEntry = dbByEventId.get(event.id);
 
-    // ===== 期間内（開始日〜終了日の当日末まで、JST） =====
-    if (today >= event.start && today <= event.end) {
+    // 投稿は開始日の朝7時（JST）から、削除は終了日の翌日午前2時（JST）から。
+    // 起動時にもこの判定で処理するため、Bot停止中に時刻を過ぎていた場合は
+    // 起動時に遅れて投稿・削除される。
+    const postAt = jstDateTimeMs(event.start, 7);
+    const deleteAt =
+      jstDateTimeMs(event.end, 2) + 24 * 60 * 60 * 1000;
+
+    // ===== 投稿期間内（開始日の朝7時〜終了日、JST） =====
+    if (nowMs >= postAt && today <= event.end) {
 
       // 画像ファイル形式（assets/events の画像を添付して投稿）
       if (event.file) {
@@ -256,8 +285,8 @@ export async function updateEvents(client) {
       }
     }
 
-    // ===== 期間外 =====
-    else {
+    // ===== 終了日の翌日午前2時以降 =====
+    else if (nowMs >= deleteAt) {
 
       if (dbEntry) {
 
@@ -276,4 +305,26 @@ export async function updateEvents(client) {
       }
     }
   }
+}
+
+// 毎日午前2時（終了したイベントの削除）と朝7時（開始したイベントの投稿）に
+// 日本時間で updateEvents を実行する。
+export function scheduleEventUpdates(client) {
+  const scheduleDaily = (hour) => {
+    const tick = () => {
+      setTimeout(async () => {
+        try {
+          await updateEvents(client);
+        } catch (error) {
+          console.error("イベント告知の更新に失敗しました:", error);
+        }
+        tick();
+      }, nextJstHourMs(hour) - Date.now());
+    };
+
+    tick();
+  };
+
+  scheduleDaily(2);
+  scheduleDaily(7);
 }
