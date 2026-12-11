@@ -31,6 +31,41 @@ function makeAttachment(buffer, { name, description, spoiler }) {
   });
 }
 
+// 投稿者の名前・アイコンで投稿するためのWebhook（チャンネルごとに1つ作成して再利用）。
+// 「Webhookの管理」権限が無いチャンネルでは失敗し、呼び出し側が通常投稿へ戻す。
+const webhookCache = new Map();
+
+async function sendAsAuthor(message, payload) {
+  const isThread = typeof message.channel?.isThread === 'function' && message.channel.isThread();
+  const channel = isThread ? message.channel.parent : message.channel;
+  if (!channel?.fetchWebhooks || !channel?.createWebhook) return null;
+  let webhook = webhookCache.get(channel.id);
+  if (!webhook) {
+    const hooks = await channel.fetchWebhooks();
+    webhook = hooks.find((h) => h.owner?.id === message.client.user.id && h.token)
+      ?? await channel.createWebhook({ name: 'VXTらいおん' });
+    webhookCache.set(channel.id, webhook);
+  }
+  const displayName = message.member?.displayName || message.author.displayName || message.author.username;
+  // Webhookのユーザー名に使えない語（discord / clyde等）を含む場合はID表記にする。
+  const username = /discord|clyde/i.test(displayName)
+    ? message.author.username
+    : displayName.slice(0, 80);
+  const avatarURL = message.member?.displayAvatarURL?.({ size: 256 })
+    || message.author.displayAvatarURL({ size: 256 });
+  try {
+    return await webhook.send({
+      ...payload,
+      username,
+      avatarURL,
+      ...(isThread ? { threadId: message.channel.id } : {}),
+    });
+  } catch (err) {
+    webhookCache.delete(channel.id); // 消されたWebhook等は次回作り直す
+    throw err;
+  }
+}
+
 export default async function startVxBot() {
   const token = process.env.VX_DISCORD_TOKEN;
   if (!token) {
@@ -57,6 +92,8 @@ export default async function startVxBot() {
       await handleMessage(message, {
         downloadMedia,
         makeAttachment,
+        sendAsAuthor,
+        deleteOriginal: process.env.VX_DELETE_ORIGINAL !== 'false',
         suppressOriginalEmbed: process.env.VX_SUPPRESS_ORIGINAL_EMBED !== 'false',
         maxUrlsPerMessage: Number(process.env.VX_MAX_URLS_PER_MESSAGE ?? 5) || 5,
       });
