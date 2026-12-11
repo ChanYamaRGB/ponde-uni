@@ -1,4 +1,19 @@
+import { isAllowedGuild } from '../utils/guild-guard.mjs';
+
 export default async function(interaction) {
+  // 専用サーバー以外（他サーバー・DM）では機能を使わせない。
+  if (!isAllowedGuild(interaction.guildId)) {
+    if (interaction.isChatInputCommand()) {
+      await interaction.reply({
+        content: 'このBotは専用サーバーでのみ利用できます。',
+        ephemeral: true,
+      }).catch(() => {});
+    } else if (interaction.isAutocomplete()) {
+      await interaction.respond([]).catch(() => {});
+    }
+    return;
+  }
+
   // ▼ 1. 通常のスラッシュコマンド実行時の処理
   if (interaction.isChatInputCommand()) {
     const command = interaction.client.commands.get(interaction.commandName);

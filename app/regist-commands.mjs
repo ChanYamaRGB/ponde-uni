@@ -1,11 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import { REST, Routes } from 'discord.js';
+import { getAllowedGuildId } from './utils/guild-guard.mjs';
 
 const foldersPath = path.join(process.cwd(), 'commands');
 const commandFolders = fs.readdirSync(foldersPath);
 
-export default async () => {
+export default async (guildId = getAllowedGuildId()) => {
   // 呼び出しのたびに作り直す（モジュール直下に貯めると再呼び出しで重複するため）
   const commands = [];
 
@@ -29,12 +30,27 @@ export default async () => {
   try {
     console.log(`[INIT] ${commands.length}つのスラッシュコマンドを更新します。`);
 
-    // グローバルコマンドとして1回だけ登録する
-    // （以前は同じ PUT が2回あり、2回目は全く同じ内容を上書きしていました）
-    await rest.put(
-      Routes.applicationCommands(process.env.APPLICATION_ID),
-      { body: commands },
-    );
+    if (guildId) {
+      // 専用サーバー限定のギルドコマンドとして登録する。
+      // 他のサーバーやDMではコマンド自体が表示されなくなる。
+      await rest.put(
+        Routes.applicationGuildCommands(process.env.APPLICATION_ID, guildId),
+        { body: commands },
+      );
+
+      // 以前登録したグローバルコマンドを消す（他サーバーに残らないように）。
+      await rest.put(
+        Routes.applicationCommands(process.env.APPLICATION_ID),
+        { body: [] },
+      );
+    } else {
+      // 対象サーバー未判定（起動直後）の間は従来どおりグローバル登録し、
+      // 判定後にギルド限定へ切り替える。
+      await rest.put(
+        Routes.applicationCommands(process.env.APPLICATION_ID),
+        { body: commands },
+      );
+    }
 
     console.log(`[INIT] ${commands.length}つのスラッシュコマンドを更新しました。`);
   } catch (error) {
