@@ -1,6 +1,7 @@
 import aa from './messageCreate/aa.mjs';
 import songsData from '../utils/DB/highDifficulty.mjs';
 import { trackMessage } from '../utils/profile-store.mjs';
+import { isAllowedGuild } from '../utils/guild-guard.mjs';
 
 const allSongs = Object.values(songsData).flat();
 const activeSessions = new Map();
@@ -55,6 +56,9 @@ function startSession(message) {
 }
 
 export default async function(message) {
+  // 専用サーバー以外（他サーバー・DM）のメッセージは一切処理しない。
+  if (!isAllowedGuild(message.guildId)) return;
+
   // プロフィールカード用の活動記録（レベル・最終プレイ）。
   // trackMessage 内で例外は握っているため、他の処理には影響しない。
   await trackMessage(message);

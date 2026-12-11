@@ -7,6 +7,8 @@ import schedule_update from './utils/schedule-update.mjs';
 import song_update from './utils/song-update.mjs';
 import boostDates from './utils/boostDates.mjs';
 import { updateEvents, scheduleEventUpdates } from './utils/eventMessages.mjs';
+import startVxBot from './vxbot/start.mjs';
+import { isAllowedGuild, getAllowedGuildId, setAllowedGuildId } from './utils/guild-guard.mjs';
 
 // Koyeb等のヘルスチェック／常駐確認用にポートを開けるだけのサーバー。
 // 以前あった「POSTが10回届いたら trigger() を呼ぶ」処理は、trigger が
@@ -165,6 +167,8 @@ client.on("ready", async () => {
 
   updatePresence();
 
+  await detectAllowedGuild();
+
   await boostDates(client);
   await schedule_update(client);
   await song_update(client, true);
@@ -172,7 +176,54 @@ client.on("ready", async () => {
   scheduleEventUpdates(client);
 });
 
-client.on("guildCreate", updatePresence);
+// 既存の専用チャンネル（DB・告知・ボーナス等）の所属サーバーから、
+// 機能を使える対象サーバーを自動判定する。
+const KNOWN_CHANNEL_IDS = [
+  "1463094897174380587", // uni-score / profile DB
+  "1465227812884578346", // boost DB
+  "1509439643156873226", // イベント告知
+  "1349297616839770122", // 日替わりボーナス（ボイス）
+  "1185543219241562172", // スタンプ対象
+];
+
+async function detectAllowedGuild() {
+  if (getAllowedGuildId()) {
+    console.log(`[guild-guard] 対象サーバー: ${getAllowedGuildId()}（環境変数で固定）`);
+    return;
+  }
+  const counts = new Map();
+  for (const channelId of KNOWN_CHANNEL_IDS) {
+    const channel = await client.channels.fetch(channelId).catch(() => null);
+    if (channel?.guildId) {
+      counts.set(channel.guildId, (counts.get(channel.guildId) ?? 0) + 1);
+    }
+  }
+  const [guildId, hits] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
+  if (!guildId) {
+    console.warn("[guild-guard] 対象サーバーを判定できませんでした。制限なしで継続します。");
+    return;
+  }
+  setAllowedGuildId(guildId);
+  const guild = client.guilds.cache.get(guildId);
+  console.log(`[guild-guard] 対象サーバーを「${guild?.name ?? '?'}」(ID: ${guildId}) に限定しました（チャンネル${hits}件で一致）。`);
+  client.guilds.cache.forEach((g) => {
+    if (g.id !== guildId) {
+      console.log(`[guild-guard] 対象外サーバー「${g.name}」(ID: ${g.id}) では機能を無効化します（退出はしません）。`);
+    }
+  });
+  // コマンドをギルド限定へ切り替え、グローバル登録を消す。
+  if (process.env.APPLICATION_ID) {
+    await CommandsRegister(guildId);
+  }
+}
+
+// 専用サーバー以外に招待されても退出はしない（機能だけ無効化する）。
+client.on("guildCreate", (guild) => {
+  if (!isAllowedGuild(guild.id)) {
+    console.log(`[guild-guard] 対象外サーバー「${guild.name}」(ID: ${guild.id}) に参加しました。機能は無効化します。`);
+  }
+  updatePresence();
+});
 client.on("guildDelete", updatePresence);
 
 // 起動: 読み込み → コマンド登録 → ログイン の順に、終わるまで待つ
@@ -192,6 +243,12 @@ async function start() {
   }
 
   await client.login(process.env.TOKEN);
+
+  // x.com→vxtwitter変換bot（別アプリ）を同じコンテナで同居起動する。
+  // 失敗してもponde-uni本体は止めない。
+  await startVxBot().catch((err) => {
+    console.error("[vxbot] 起動に失敗しました（ponde-uniは継続します）:", err);
+  });
 }
 
 start().catch((err) => {
