@@ -6,30 +6,9 @@
 // 環境変数 VX_DISCORD_TOKEN が未設定の間は起動をスキップし、
 // ponde-uni本体には影響しない。
 
-import { Client, GatewayIntentBits, AttachmentBuilder } from 'discord.js';
+import { Client, GatewayIntentBits } from 'discord.js';
 import { handleMessage } from './handler.mjs';
 
-const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
-
-async function downloadMedia(media) {
-  const res = await fetch(media.url, {
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Discordbot/2.0)' },
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!res.ok) return null;
-  const length = Number(res.headers.get('content-length') ?? 0);
-  if (length > MAX_ATTACHMENT_BYTES) return null;
-  const buffer = Buffer.from(await res.arrayBuffer());
-  return buffer.length <= MAX_ATTACHMENT_BYTES ? buffer : null;
-}
-
-function makeAttachment(buffer, { name, description, spoiler }) {
-  return new AttachmentBuilder(buffer, {
-    name,
-    description: description || undefined,
-    spoiler,
-  });
-}
 
 // 投稿者の名前・アイコンで投稿するためのWebhook（チャンネルごとに1つ作成して再利用）。
 // 「Webhookの管理」権限が無いチャンネルでは失敗し、呼び出し側が通常投稿へ戻す。
@@ -90,8 +69,6 @@ export default async function startVxBot() {
     if (message.author.id === client.user?.id) return;
     try {
       await handleMessage(message, {
-        downloadMedia,
-        makeAttachment,
         sendAsAuthor,
         deleteOriginal: process.env.VX_DELETE_ORIGINAL !== 'false',
         suppressOriginalEmbed: process.env.VX_SUPPRESS_ORIGINAL_EMBED !== 'false',
