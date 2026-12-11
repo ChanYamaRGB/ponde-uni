@@ -1,10 +1,7 @@
 // x-vxtwitter-ja-bot（単体版リポジトリ）から同居用に取り込んだファイル。
 // x.com / twitter.com のポストURL検出・vxtwitter変換・言語判定・
-// 11枚目以降のメディア分割に関する純粋ロジック。
+// 言語判定に関する純粋ロジック。
 // Discord.js には依存しないので、そのまま単体テストできる。
-
-export const GALLERY_LIMIT = 10; // vxtwitterのギャラリー／Discord添付の1メッセージ上限
-export const ATTACHMENT_LIMIT = 10;
 
 // 対応ドメイン: x.com / twitter.com（www. / mobile. 付きも可）
 // パス: /<ユーザー名>/status/<ID>（末尾に /photo/1 等が付いていても可）
@@ -70,31 +67,4 @@ export function isJapanesePost({ lang, text } = {}) {
 export function buildVxUrl({ user, id }, japanese) {
   const base = `https://vxtwitter.com/${user}/status/${id}`;
   return japanese === false ? `${base}/ja` : base;
-}
-
-/**
- * メディア一覧を「ギャラリーで見える分」と「11枚目以降」に分ける。
- * 11枚目以降は添付ファイルとして10枚ずつに分割する（Xの上限20枚なら最大1メッセージ）。
- * @param {{url:string,type:string,altText?:string}[]} media
- */
-export function splitMedia(media) {
-  const list = Array.isArray(media) ? media.filter((m) => m && m.url) : [];
-  const overflow = list.slice(GALLERY_LIMIT);
-  const chunks = [];
-  for (let i = 0; i < overflow.length; i += ATTACHMENT_LIMIT) {
-    chunks.push(overflow.slice(i, i + ATTACHMENT_LIMIT));
-  }
-  return { total: list.length, overflow, chunks };
-}
-
-/** 添付ファイル名をURLから決める（拡張子が無ければ種別から補う） */
-export function attachmentName(media, index) {
-  try {
-    const name = new URL(media.url).pathname.split('/').pop();
-    if (name && /\.[A-Za-z0-9]{2,5}$/.test(name)) return name;
-  } catch {
-    /* URLでなければ下の既定名を使う */
-  }
-  const ext = media.type === 'video' || media.type === 'gif' ? 'mp4' : 'jpg';
-  return `media-${index + 1}.${ext}`;
 }
