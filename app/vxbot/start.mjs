@@ -6,7 +6,7 @@
 // 環境変数 VX_DISCORD_TOKEN が未設定の間は起動をスキップし、
 // ponde-uni本体には影響しない。
 
-import { Client, GatewayIntentBits } from 'discord.js';
+import { Client, GatewayIntentBits, ActivityType } from 'discord.js';
 import { handleMessage } from './handler.mjs';
 
 
@@ -63,6 +63,14 @@ export default async function startVxBot() {
 
   client.once('ready', () => {
     console.log(`[vxbot] ${client.user.tag} がログインしました。参加サーバー: ${client.guilds.cache.size}件`);
+    client.user.setPresence({
+      activities: [{
+        name: 'developed by @CRGB_2112',
+        type: ActivityType.Custom,
+        state: 'developed by @CRGB_2112',
+      }],
+      status: 'online',
+    });
   });
 
   client.on('messageCreate', async (message) => {
