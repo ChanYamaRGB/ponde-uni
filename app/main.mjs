@@ -7,6 +7,7 @@ import schedule_update from './utils/schedule-update.mjs';
 import song_update from './utils/song-update.mjs';
 import boostDates from './utils/boostDates.mjs';
 import { updateEvents, scheduleEventUpdates } from './utils/eventMessages.mjs';
+import { isScheduleImageRequestMessage, processPendingScheduleImageRequests, scheduleScheduleImageRequestPolling } from './utils/schedule-image-post.mjs';
 import startVxBot from './vxbot/start.mjs';
 import { isAllowedGuild, getAllowedGuildId, setAllowedGuildId } from './utils/guild-guard.mjs';
 
@@ -93,7 +94,9 @@ client.on("interactionCreate", async (interaction) => {
 });
 
 client.on("messageCreate", async (message) => {
-  if (!client.user || message.author.id == client.user.id || message.author.bot) return;
+  if (!client.user || message.author.id == client.user.id) return;
+  // スケジュール画像の投稿依頼（Webhook）だけはbot投稿でも処理する。
+  if (message.author.bot && !isScheduleImageRequestMessage(message)) return;
   const handler = handlers.get("messageCreate");
   if (!handler) {
     console.error("[エラー] messageCreate ハンドラが読み込まれていません");
@@ -174,6 +177,10 @@ client.on("ready", async () => {
   await song_update(client, true);
   await updateEvents(client);
   scheduleEventUpdates(client);
+  await processPendingScheduleImageRequests(client).catch((error) => {
+    console.error("[schedule-image] 起動時の投稿依頼確認に失敗しました:", error);
+  });
+  scheduleScheduleImageRequestPolling(client);
 });
 
 // 既存の専用チャンネル（DB・告知・ボーナス等）の所属サーバーから、

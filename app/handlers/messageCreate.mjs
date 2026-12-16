@@ -2,6 +2,7 @@ import aa from './messageCreate/aa.mjs';
 import { trackMessage } from '../utils/profile-store.mjs';
 import { isAllowedGuild } from '../utils/guild-guard.mjs';
 import { handleStampSongMessage } from '../utils/stamp-song.mjs';
+import { handleScheduleImageMessage, isScheduleImageRequestMessage } from '../utils/schedule-image-post.mjs';
 
 // ▼ 新しく作る「スタンプID取得用チャンネル」のIDをここに入力 ▼
 const STICKER_LOG_CHANNEL_ID = '1558826186145275926';
@@ -9,6 +10,13 @@ const STICKER_LOG_CHANNEL_ID = '1558826186145275926';
 export default async function(message) {
   // 専用サーバー以外（他サーバー・DM）のメッセージは一切処理しない。
   if (!isAllowedGuild(message.guildId)) return;
+
+  // スケジュール画像の投稿依頼（Webhook経由）は、bot投稿として除外せず
+  // ponde-uni本体がembed投稿する。それ以外の処理には流さない。
+  if (isScheduleImageRequestMessage(message)) {
+    await handleScheduleImageMessage(message);
+    return;
+  }
 
   // プロフィールカード用の活動記録（レベル・最終プレイ）。
   // trackMessage 内で例外は握っているため、他の処理には影響しない。
