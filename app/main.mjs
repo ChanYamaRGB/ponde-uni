@@ -10,6 +10,7 @@ import { updateEvents, scheduleEventUpdates } from './utils/eventMessages.mjs';
 import { isScheduleImageRequestMessage, processPendingScheduleImageRequests, scheduleScheduleImageRequestPolling } from './utils/schedule-image-post.mjs';
 import startVxBot from './vxbot/start.mjs';
 import startFluxerBot from './fluxer/start.mjs';
+import startFluxerVxBot from './fluxer/vx-start.mjs';
 import { isAllowedGuild, getAllowedGuildId, setAllowedGuildId } from './utils/guild-guard.mjs';
 
 // Koyeb等のヘルスチェック／常駐確認用にポートを開けるだけのサーバー。
@@ -262,6 +263,11 @@ async function start() {
   // 失敗してもDiscord側は止めない。
   await startFluxerBot().catch((err) => {
     console.error("[fluxer] 起動に失敗しました（Discord側は継続します）:", err);
+  });
+
+  // VXTらいおんのFluxer版（別アプリ）も同じコンテナで同居起動する。
+  await startFluxerVxBot().catch((err) => {
+    console.error("[fluxer-vx] 起動に失敗しました（他は継続します）:", err);
   });
 }
 
