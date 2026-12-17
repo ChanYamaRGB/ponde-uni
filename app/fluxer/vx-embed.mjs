@@ -73,9 +73,17 @@ export function buildPseudoVxEmbeds(info, vxUrl) {
   if (images.length > 0) main.setImage(images[0].url);
   embeds.push(main);
 
+  // Embedは1メッセージ10個までなので、11枚目以降は同じメッセージへ
+  // 添付ファイルとして付ける（Embedのギャラリー内には入らない）。
+  let imageIndex = 1;
   for (const image of images.slice(1)) {
-    if (embeds.length >= MAX_EMBEDS) break;
-    embeds.push(new EmbedBuilder().setColor(0x1d9bf0).setURL(vxUrl).setImage(image.url));
+    imageIndex += 1;
+    if (embeds.length < MAX_EMBEDS) {
+      embeds.push(new EmbedBuilder().setColor(0x1d9bf0).setURL(vxUrl).setImage(image.url));
+    } else {
+      const ext = image.url.split(".").pop()?.split("?")[0] || "jpg";
+      files.push({ url: image.url, name: `image-${imageIndex}.${ext}` });
+    }
   }
 
   if (info.quote && embeds.length < MAX_EMBEDS) {
@@ -109,8 +117,20 @@ export async function decorateFluxerVxPayload(payload, { post, info, vxUrl, japa
 
   const { embeds, files } = buildPseudoVxEmbeds(enriched, vxUrl);
   if (embeds.length === 0 && files.length === 0) return payload;
+
+  // Embedが付けられた場合は、本文のvxtwitter URLは表示しない
+  // （Embedを押せば開ける）。付けられなかった場合はURLを残す。
+  let content = payload.content ?? "";
+  if (embeds.length > 0 && vxUrl) {
+    content = content
+      .replaceAll(vxUrl, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
   return {
     ...payload,
+    content,
     embeds,
     ...(files.length > 0 ? { files: [...(payload.files ?? []), ...files] } : {}),
   };
