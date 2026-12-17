@@ -21,6 +21,7 @@ const NO_MENTIONS = { parse: [], repliedUser: false };
  * @param {boolean} [deps.suppressOriginalEmbed] 削除できない場合に元メッセージの埋め込みを消すか（既定 true）
  * @param {number} [deps.maxUrlsPerMessage] 1メッセージで変換する上限（既定 5）
  * @param {Function} [deps.fetchPostInfo] テスト用の差し替え
+ * @param {Function} [deps.decoratePayload] 投稿ペイロードへEmbed等を足す関数（Fluxer用）
  * @returns {Promise<{converted:number, deletedOriginal:boolean}>}
  */
 export async function handleMessage(message, deps) {
@@ -30,6 +31,7 @@ export async function handleMessage(message, deps) {
     suppressOriginalEmbed = true,
     maxUrlsPerMessage = 5,
     fetchPostInfo: fetchInfo = fetchPostInfo,
+    decoratePayload = null,
   } = deps;
 
   if (!message?.content || message.author?.bot) {
@@ -88,23 +90,29 @@ export async function handleMessage(message, deps) {
       let content = post.spoiler ? `||${vxUrl}||` : vxUrl;
       if (first && preservedText) content = `${preservedText}\n${content}`;
 
+      let payload = { content, allowedMentions: NO_MENTIONS };
+      if (decoratePayload) {
+        payload = await decoratePayload(payload, { post, info, vxUrl, japanese });
+      }
+
       if (first && willDeleteOriginal) {
         // 元メッセージを消すため返信形式にはせず、投稿者の名前・アイコンで
         // 投稿する（Webhookが使えない場合は投稿者名を添えた通常投稿）。
         await sendAsPoster(
           {
-            content,
-            allowedMentions: NO_MENTIONS,
-            ...(preservedFiles.length > 0 ? { files: preservedFiles } : {}),
+            ...payload,
+            ...(preservedFiles.length > 0
+              ? { files: [...(payload.files ?? []), ...preservedFiles] }
+              : {}),
           },
           { withAuthorPrefix: true },
         );
         first = false;
       } else if (first) {
-        await message.reply({ content, allowedMentions: NO_MENTIONS });
+        await message.reply(payload);
         first = false;
       } else {
-        await message.channel.send({ content, allowedMentions: NO_MENTIONS });
+        await message.channel.send(payload);
       }
       converted += 1;
 

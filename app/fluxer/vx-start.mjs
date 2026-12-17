@@ -8,6 +8,7 @@
 
 import { Client, Events } from "@fluxerjs/core";
 import { handleMessage } from "../vxbot/handler.mjs";
+import { decorateFluxerVxPayload } from "./vx-embed.mjs";
 
 // Discord形式の添付（{attachment: URL}）をFluxer形式（{url}）へ変換する。
 export function toFluxerPayload(payload) {
@@ -126,6 +127,8 @@ export default async function startFluxerVxBot(env = process.env) {
         deleteOriginal: env.VX_DELETE_ORIGINAL !== "false",
         suppressOriginalEmbed: false, // Fluxerには埋め込み抑制の操作が無い
         maxUrlsPerMessage: Number(env.VX_MAX_URLS_PER_MESSAGE ?? 5) || 5,
+        // Fluxerではvxtwitterリンクが展開されないためEmbedで擬似表示する。
+        decoratePayload: decorateFluxerVxPayload,
       });
     } catch (err) {
       console.error("[fluxer-vx] messageCreate の処理中にエラーが発生しました:", err);
