@@ -95,24 +95,35 @@ export async function handleMessage(message, deps) {
         payload = await decoratePayload(payload, { post, info, vxUrl, japanese });
       }
 
+      const { followUpPayloads = [], ...mainPayload } = payload;
+
       if (first && willDeleteOriginal) {
         // 元メッセージを消すため返信形式にはせず、投稿者の名前・アイコンで
         // 投稿する（Webhookが使えない場合は投稿者名を添えた通常投稿）。
         await sendAsPoster(
           {
-            ...payload,
+            ...mainPayload,
             ...(preservedFiles.length > 0
-              ? { files: [...(payload.files ?? []), ...preservedFiles] }
+              ? { files: [...(mainPayload.files ?? []), ...preservedFiles] }
               : {}),
           },
           { withAuthorPrefix: true },
         );
         first = false;
       } else if (first) {
-        await message.reply(payload);
+        await message.reply(mainPayload);
         first = false;
       } else {
-        await message.channel.send(payload);
+        await message.channel.send(mainPayload);
+      }
+
+      // 続きのEmbedギャラリー（11枚目以降）など、追加メッセージを送る。
+      for (const followUp of followUpPayloads) {
+        if (willDeleteOriginal) {
+          await sendAsPoster(followUp, { withAuthorPrefix: false });
+        } else {
+          await message.channel.send(followUp);
+        }
       }
       converted += 1;
 

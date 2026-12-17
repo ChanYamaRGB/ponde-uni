@@ -56,9 +56,10 @@ function baseEmbed(info, vxUrl) {
 
 // info から Embed 一覧と添付ファイル（動画・GIF）を作る。
 export function buildPseudoVxEmbeds(info, vxUrl) {
-  if (!info) return { embeds: [], files: [] };
+  if (!info) return { embeds: [], overflowEmbeds: [], files: [] };
 
   const embeds = [];
+  const overflowEmbeds = [];
   const files = [];
   const main = baseEmbed(info, vxUrl);
 
@@ -73,17 +74,13 @@ export function buildPseudoVxEmbeds(info, vxUrl) {
   if (images.length > 0) main.setImage(images[0].url);
   embeds.push(main);
 
-  // Embedは1メッセージ10個までなので、11枚目以降は同じメッセージへ
-  // 添付ファイルとして付ける（Embedのギャラリー内には入らない）。
-  let imageIndex = 1;
+  // 1〜10枚目を1つ目のEmbedギャラリー、11〜20枚目を2つ目の
+  // Embedギャラリーにする。Embedは1メッセージ10個までのため、
+  // 11枚目以降は続きのメッセージとして送る。
   for (const image of images.slice(1)) {
-    imageIndex += 1;
-    if (embeds.length < MAX_EMBEDS) {
-      embeds.push(new EmbedBuilder().setColor(0x1d9bf0).setURL(vxUrl).setImage(image.url));
-    } else {
-      const ext = image.url.split(".").pop()?.split("?")[0] || "jpg";
-      files.push({ url: image.url, name: `image-${imageIndex}.${ext}` });
-    }
+    const embed = new EmbedBuilder().setColor(0x1d9bf0).setURL(vxUrl).setImage(image.url);
+    if (embeds.length < MAX_EMBEDS) embeds.push(embed);
+    else overflowEmbeds.push(embed);
   }
 
   if (info.quote && embeds.length < MAX_EMBEDS) {
@@ -102,7 +99,7 @@ export function buildPseudoVxEmbeds(info, vxUrl) {
     files.push({ url: video.url, name });
   }
 
-  return { embeds, files };
+  return { embeds, overflowEmbeds, files };
 }
 
 // 共通ハンドラの decoratePayload として使う。
@@ -115,7 +112,7 @@ export async function decorateFluxerVxPayload(payload, { post, info, vxUrl, japa
     if (translation) enriched = { ...info, translation };
   }
 
-  const { embeds, files } = buildPseudoVxEmbeds(enriched, vxUrl);
+  const { embeds, overflowEmbeds, files } = buildPseudoVxEmbeds(enriched, vxUrl);
   if (embeds.length === 0 && files.length === 0) return payload;
 
   // Embedが付けられた場合は、本文のvxtwitter URLは表示しない
@@ -133,5 +130,16 @@ export async function decorateFluxerVxPayload(payload, { post, info, vxUrl, japa
     content,
     embeds,
     ...(files.length > 0 ? { files: [...(payload.files ?? []), ...files] } : {}),
+    ...(overflowEmbeds.length > 0
+      ? {
+          followUpPayloads: [
+            {
+              content: "",
+              embeds: overflowEmbeds,
+              allowedMentions: payload.allowedMentions,
+            },
+          ],
+        }
+      : {}),
   };
 }
