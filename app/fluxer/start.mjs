@@ -20,10 +20,27 @@ function guildList(client) {
   return [...(client.guilds?.values?.() ?? [])];
 }
 
-function logGuildsAndChannels(client) {
-  for (const guild of guildList(client)) {
-    console.log(`[fluxer] コミュニティ「${guild.name}」(ID: ${guild.id})`);
-    const channels = [...(guild.channels?.values?.() ?? [])];
+// Ready直後はコミュニティ名やチャンネル一覧がまだ同期されていないことがあるため、
+// resolveで取得し直してからログへ出す（チャンネルID設定の確認用）。
+export async function logGuildsAndChannels(client) {
+  for (const cached of guildList(client)) {
+    let guild = cached;
+    try {
+      guild = (await client.guilds.resolve(cached.id)) ?? cached;
+    } catch (error) {
+      console.error(`[fluxer] コミュニティ（${cached.id}）の取得に失敗しました:`, error);
+    }
+    console.log(`[fluxer] コミュニティ「${guild.name ?? ""}」(ID: ${guild.id})`);
+
+    let channels = [...(guild.channels?.values?.() ?? [])];
+    if (channels.length === 0) {
+      channels = [...(client.channels?.values?.() ?? [])].filter(
+        (channel) => channel.guildId === guild.id,
+      );
+    }
+    if (channels.length === 0) {
+      console.warn("[fluxer]   チャンネル一覧を取得できませんでした。");
+    }
     for (const channel of channels) {
       console.log(
         `[fluxer]   チャンネル「${channel.name ?? "?"}」(ID: ${channel.id}, type: ${channel.type})`,
@@ -45,7 +62,7 @@ export default async function startFluxerBot(env = process.env) {
   client.once(Events.Ready, async () => {
     const name = client.user?.username ?? "ponde-uni";
     console.log(`[fluxer] ${name} がログインしました。参加コミュニティ: ${guildList(client).length}件`);
-    logGuildsAndChannels(client);
+    await logGuildsAndChannels(client);
 
     state.allowedGuildId = resolveAllowedGuildId(
       config,
