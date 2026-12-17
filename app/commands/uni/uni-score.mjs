@@ -41,7 +41,8 @@ const registered = GlobalFonts.registerFromPath(
 // console.log("families:", GlobalFonts.families);
 
 // ===== タグ定義 =====
-const TAGS = {
+// Fluxer版（fluxer/score.mjs）と共有する
+export const TAGS = {
   BOOST: {
     points: -100,
     label: "ブースト日設定券",
@@ -140,7 +141,8 @@ function roundRectPath(ctx, x, y, w, h, r) {
 }
 
 // rows: [{ name, points, usable }]（累計ポイント順、上位20件まで）
-async function createRankingImage(rows) {
+// Fluxer版（fluxer/score.mjs）と共有する
+export async function createRankingImage(rows) {
   const W = 640;
   const PAD = 28;
   const TITLE_H = 122;
