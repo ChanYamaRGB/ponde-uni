@@ -21,21 +21,53 @@ async function fetchJson(url, fetchImpl) {
 }
 
 function normalizeVx(data) {
-  if (!data || typeof data !== 'object') return null;
+  if (!data || typeof data !== 'object' || !data.tweetID) return null;
   return {
     lang: data.lang ?? null,
     text: data.text ?? '',
     source: 'vxtwitter',
+    authorName: data.user_name ?? null,
+    authorScreenName: data.user_screen_name ?? null,
+    authorAvatarUrl: data.user_profile_image_url ?? null,
+    dateEpoch: data.date_epoch ?? null,
+    likes: data.likes ?? null,
+    retweets: data.retweets ?? null,
+    replies: data.replies ?? null,
+    media: Array.isArray(data.media_extended) ? data.media_extended : [],
+    mediaUrls: Array.isArray(data.mediaURLs) ? data.mediaURLs : [],
+    sensitive: Boolean(data.possibly_sensitive),
+    translation: data.translation?.text ?? null,
+    quote: data.qrt ? normalizeVx(data.qrt) : null,
   };
 }
 
 function normalizeFx(data) {
   const tweet = data?.tweet;
   if (!tweet) return null;
+  const media = [
+    ...(tweet.media?.photos ?? []).map((m) => ({ type: 'image', url: m.url })),
+    ...(tweet.media?.videos ?? []).map((m) => ({
+      type: m.type ?? 'video',
+      url: m.url,
+      thumbnail_url: m.thumbnail_url ?? null,
+    })),
+  ];
   return {
     lang: tweet.lang ?? null,
     text: tweet.text ?? '',
     source: 'fxtwitter',
+    authorName: tweet.author?.name ?? null,
+    authorScreenName: tweet.author?.screen_name ?? null,
+    authorAvatarUrl: tweet.author?.avatar_url ?? null,
+    dateEpoch: tweet.created_timestamp ?? null,
+    likes: tweet.likes ?? null,
+    retweets: tweet.retweets ?? null,
+    replies: tweet.replies ?? null,
+    media,
+    mediaUrls: media.map((m) => m.url).filter(Boolean),
+    sensitive: false,
+    translation: null,
+    quote: tweet.quote ? normalizeFx({ tweet: tweet.quote }) : null,
   };
 }
 
@@ -68,6 +100,23 @@ export async function fetchPostInfo({ user, id }, fetchImpl = fetch) {
   if (cache.size >= CACHE_MAX) cache.clear();
   cache.set(id, { at: Date.now(), info });
   return info;
+}
+
+/**
+ * 日本語訳だけを取得する（api.vxtwitter.com の /ja 付き）。
+ * 取得できなければ null。
+ */
+export async function fetchPostTranslation({ user, id }, fetchImpl = fetch) {
+  try {
+    const data = await fetchJson(
+      `https://api.vxtwitter.com/${user}/status/${id}/ja`,
+      fetchImpl,
+    );
+    return data?.translation?.text ?? null;
+  } catch (err) {
+    console.warn(`[vx] 翻訳取得失敗 (${id}): ${err.message}`);
+    return null;
+  }
 }
 
 export function clearPostInfoCache() {
