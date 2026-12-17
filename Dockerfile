@@ -1,5 +1,5 @@
 # Node.jsのバージョン、変える事。
-FROM node:20-alpine
+FROM node:22-alpine
 
 # タイムゾーンを日本時間にする（Alpineにはtzdataが含まれないため明示的に入れる）
 RUN apk add --no-cache tzdata

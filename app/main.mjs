@@ -9,6 +9,7 @@ import boostDates from './utils/boostDates.mjs';
 import { updateEvents, scheduleEventUpdates } from './utils/eventMessages.mjs';
 import { isScheduleImageRequestMessage, processPendingScheduleImageRequests, scheduleScheduleImageRequestPolling } from './utils/schedule-image-post.mjs';
 import startVxBot from './vxbot/start.mjs';
+import startFluxerBot from './fluxer/start.mjs';
 import { isAllowedGuild, getAllowedGuildId, setAllowedGuildId } from './utils/guild-guard.mjs';
 
 // Koyeb等のヘルスチェック／常駐確認用にポートを開けるだけのサーバー。
@@ -255,6 +256,12 @@ async function start() {
   // 失敗してもponde-uni本体は止めない。
   await startVxBot().catch((err) => {
     console.error("[vxbot] 起動に失敗しました（ponde-uniは継続します）:", err);
+  });
+
+  // Fluxer版ponde-uni（別アプリ）を同じコンテナで同居起動する。
+  // 失敗してもDiscord側は止めない。
+  await startFluxerBot().catch((err) => {
+    console.error("[fluxer] 起動に失敗しました（Discord側は継続します）:", err);
   });
 }
 

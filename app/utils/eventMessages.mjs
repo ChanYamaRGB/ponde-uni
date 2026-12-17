@@ -6,7 +6,7 @@ const EVENT_ASSETS = path.join(__dirname, "..", "assets", "events");
 const EVENT_CHANNEL_ID = "1509439643156873226";
 const EVENT_DB_CHANNEL_ID = "1509445014906736750";
 
-const EVENTS = [
+export const EVENTS = [
   {
     id: "pmarusama",
     start: "2026-10-22",
@@ -90,7 +90,7 @@ const EVENTS = [
 ];
 
 // 日本時間（JST）の今日を "YYYY-MM-DD" で返す。
-function todayJstStr(nowMs = Date.now()) {
+export function todayJstStr(nowMs = Date.now()) {
   const jst = new Date(nowMs + 9 * 60 * 60 * 1000);
   const y = jst.getUTCFullYear();
   const m = String(jst.getUTCMonth() + 1).padStart(2, "0");
@@ -99,7 +99,7 @@ function todayJstStr(nowMs = Date.now()) {
 }
 
 // "YYYY-MM-DD" の日本時間 hour:00 を表す時刻（ms）を返す。
-function jstDateTimeMs(dateStr, hour) {
+export function jstDateTimeMs(dateStr, hour) {
   return Date.parse(
     `${dateStr}T${String(hour).padStart(2, "0")}:00:00+09:00`
   );
