@@ -78,9 +78,17 @@ export function buildPseudoVxEmbeds(info, vxUrl) {
   // Embedギャラリーにする。Embedは1メッセージ10個までのため、
   // 11枚目以降は続きのメッセージとして送る。
   for (const image of images.slice(1)) {
-    const embed = new EmbedBuilder().setColor(0x1d9bf0).setURL(vxUrl).setImage(image.url);
-    if (embeds.length < MAX_EMBEDS) embeds.push(embed);
-    else overflowEmbeds.push(embed);
+    if (embeds.length < MAX_EMBEDS) {
+      embeds.push(new EmbedBuilder().setColor(0x1d9bf0).setURL(vxUrl).setImage(image.url));
+    } else if (overflowEmbeds.length === 0) {
+      // 続きの先頭は投稿者と見出し付きのEmbedにする。
+      // 画像だけのEmbedだけだとFluxerで空白表示になるため。
+      overflowEmbeds.push(baseEmbed(info, vxUrl).setTitle("続き").setImage(image.url));
+    } else {
+      overflowEmbeds.push(
+        new EmbedBuilder().setColor(0x1d9bf0).setURL(vxUrl).setImage(image.url),
+      );
+    }
   }
 
   if (info.quote && embeds.length < MAX_EMBEDS) {
