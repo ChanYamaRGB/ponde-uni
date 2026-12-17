@@ -7,12 +7,13 @@
     "start": "node main.mjs"
   },
   "dependencies": {
+    "@fluxerjs/core": "^3.5.0",
+    "@napi-rs/canvas": "^0.1.82",
     "discord.js": "^14.14.1",
-    "express": "^4.x.x",
-    "@napi-rs/canvas": "^0.1.82"
+    "express": "^4.x.x"
   },
   "engines": {
-    "node": "20.x"
+    "node": ">=22.13"
   },
   "license": "MIT",
   "keywords": [

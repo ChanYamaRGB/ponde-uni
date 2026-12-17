@@ -1,0 +1,105 @@
+// Fluxer版ponde-uniを、Discord版・VXTらいおんと同じコンテナ内で
+// 3つ目のクライアントとして起動する（同居方式）。
+// Discord側はそのまま残し、Fluxer側へ並行して自動投稿と簡単なコマンドを提供する。
+//
+// FLUXER_BOT_TOKEN が未設定の間は起動をスキップし、Discord側には影響しない。
+
+import { Client, Events } from "@fluxerjs/core";
+import {
+  loadFluxerConfig,
+  resolveAllowedGuildId,
+  missingAutoPostSettings,
+} from "./config.mjs";
+import { handleFluxerMessage } from "./commands.mjs";
+import {
+  runFluxerAutoPosts,
+  scheduleFluxerAutoPosts,
+} from "./auto-posts.mjs";
+
+function guildList(client) {
+  return [...(client.guilds?.values?.() ?? [])];
+}
+
+function logGuildsAndChannels(client) {
+  for (const guild of guildList(client)) {
+    console.log(`[fluxer] コミュニティ「${guild.name}」(ID: ${guild.id})`);
+    const channels = [...(guild.channels?.values?.() ?? [])];
+    for (const channel of channels) {
+      console.log(
+        `[fluxer]   チャンネル「${channel.name ?? "?"}」(ID: ${channel.id}, type: ${channel.type})`,
+      );
+    }
+  }
+}
+
+export default async function startFluxerBot(env = process.env) {
+  const config = loadFluxerConfig(env);
+  if (!config.token) {
+    console.log("[fluxer] FLUXER_BOT_TOKEN 未設定のため、Fluxer版は起動しません。");
+    return null;
+  }
+
+  const client = new Client();
+  const state = { allowedGuildId: config.guildId };
+
+  client.once(Events.Ready, async () => {
+    const name = client.user?.username ?? "ponde-uni";
+    console.log(`[fluxer] ${name} がログインしました。参加コミュニティ: ${guildList(client).length}件`);
+    logGuildsAndChannels(client);
+
+    state.allowedGuildId = resolveAllowedGuildId(
+      config,
+      guildList(client).map((guild) => guild.id),
+    );
+    if (state.allowedGuildId) {
+      console.log(`[fluxer] 対象コミュニティ: ${state.allowedGuildId}`);
+    } else {
+      console.warn(
+        "[fluxer] 対象コミュニティを判定できませんでした。FLUXER_GUILD_ID を設定してください。コマンドは無効のままです。",
+      );
+    }
+
+    const missing = missingAutoPostSettings(config);
+    if (missing.length > 0) {
+      console.warn(
+        `[fluxer] 自動投稿の未設定項目: ${missing.join(", ")}（設定されるまでその項目はスキップします）`,
+      );
+    }
+
+    try {
+      client.user?.setPresence({
+        status: "online",
+        customStatus: { text: "!uni-help" },
+      });
+    } catch (error) {
+      console.error("[fluxer] ステータス設定に失敗しました:", error);
+    }
+
+    await runFluxerAutoPosts(client, config).catch((error) => {
+      console.error("[fluxer] 起動時の自動投稿に失敗しました:", error);
+    });
+    scheduleFluxerAutoPosts(client, config);
+  });
+
+  client.on(Events.MessageCreate, async (message) => {
+    if (message.author?.id === client.user?.id) return;
+    try {
+      await handleFluxerMessage(message, {
+        allowedGuildId: state.allowedGuildId,
+      });
+    } catch (error) {
+      console.error("[fluxer] messageCreate の処理中にエラーが発生しました:", error);
+    }
+  });
+
+  client.on(Events.GuildCreate, (guild) => {
+    console.log(`[fluxer] コミュニティ「${guild.name}」(ID: ${guild.id}) に参加しました。`);
+    if (!state.allowedGuildId && guildList(client).length === 1) {
+      state.allowedGuildId = guild.id;
+      console.log(`[fluxer] 対象コミュニティ: ${state.allowedGuildId}`);
+    }
+  });
+
+  await client.login(config.token);
+  return client;
+}

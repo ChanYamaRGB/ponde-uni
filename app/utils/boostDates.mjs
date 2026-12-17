@@ -5,12 +5,12 @@ const TARGET_CHANNEL_ID = "1155482638493171782";
 // ブースト日は月ごとに決まる。キーは "YYYY-MM"、値はその月のブースト日の配列。
 // エントリのない月はブースト日なし（投稿しない）ため、
 // 投稿し終わった翌月は自動で空白になる。
-const BOOST_DATES_BY_MONTH = {
+export const BOOST_DATES_BY_MONTH = {
   "2026-11": [22, 23, 29, 30],
   "2026-12": [12, 19, 26, 29]
 };
 
-function isBoostDay(date) {
+export function isBoostDay(date) {
   const key =
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
   return (BOOST_DATES_BY_MONTH[key] ?? []).includes(date.getDate());
