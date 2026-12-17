@@ -15,6 +15,14 @@ import {
   runFluxerAutoPosts,
   scheduleFluxerAutoPosts,
 } from "./auto-posts.mjs";
+import aa from "../handlers/messageCreate/aa.mjs";
+import { fluxerStampSong } from "./stamp-song.mjs";
+import {
+  isFluxerScheduleRequest,
+  handleFluxerScheduleMessage,
+  processPendingFluxerScheduleRequests,
+  scheduleFluxerSchedulePolling,
+} from "./schedule.mjs";
 
 function guildList(client) {
   return [...(client.guilds?.values?.() ?? [])];
@@ -96,14 +104,39 @@ export default async function startFluxerBot(env = process.env) {
       console.error("[fluxer] 起動時の自動投稿に失敗しました:", error);
     });
     scheduleFluxerAutoPosts(client, config);
+
+    // スケジュール画像の投稿依頼（環境変数設定時のみ）。
+    await processPendingFluxerScheduleRequests(client, config).catch((error) => {
+      console.error("[fluxer] 起動時のスケジュール投稿依頼確認に失敗しました:", error);
+    });
+    scheduleFluxerSchedulePolling(client, config);
   });
 
   client.on(Events.MessageCreate, async (message) => {
     if (message.author?.id === client.user?.id) return;
     try {
-      await handleFluxerMessage(message, {
+      // 対象コミュニティ以外は一切処理しない。
+      if (!state.allowedGuildId || message.guildId !== state.allowedGuildId) return;
+
+      // スケジュール画像の投稿依頼（Webhook経由）はbot投稿でも処理する。
+      if (isFluxerScheduleRequest(message, config)) {
+        await handleFluxerScheduleMessage(message, client, config);
+        return;
+      }
+
+      const handled = await handleFluxerMessage(message, {
         allowedGuildId: state.allowedGuildId,
+        client,
+        config,
+        stampSong: fluxerStampSong,
       });
+      if (handled) return;
+
+      // キーワードAA返信（Discord版と共有）。
+      await aa(message);
+
+      // スタンプID取得・スタンプ楽曲（対象外・未設定時はログのみ）。
+      await fluxerStampSong.handleMessage(message, client, config);
     } catch (error) {
       console.error("[fluxer] messageCreate の処理中にエラーが発生しました:", error);
     }

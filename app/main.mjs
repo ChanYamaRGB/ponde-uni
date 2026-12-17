@@ -49,6 +49,9 @@ async function loadCommands() {
     const commandFiles = fs.readdirSync(commandsPath).filter((file) => file.endsWith(".mjs"));
 
     for (const file of commandFiles) {
+      // カスタムプロフィール機能は一旦保留（2026-12-18）。
+      // 再開時はこのスキップを外すだけでよい（コード自体は残してある）。
+      if (file === "uni-profile.mjs") continue;
       const filePath = path.join(commandsPath, file);
       jobs.push(
         import(filePath).then((module) => {

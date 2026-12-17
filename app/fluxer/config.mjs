@@ -11,10 +11,27 @@
 // FLUXER_BOOST_DB_CHANNEL_ID    ブースト告知の記録用チャンネル
 // FLUXER_BONUS_CHANNEL_ID       日替わりボーナスのボイスチャンネル
 // FLUXER_SONG_CHANNEL_ID        日替わり楽曲のボイスチャンネル
+// FLUXER_SCORE_DB_CHANNEL_ID    !uni-score のDBチャンネル（既定: uni-points-db）
+// FLUXER_STAMP_SONG_CHANNEL_IDS スタンプ楽曲の対象チャンネル（カンマ区切り、未設定なら無効）
+// FLUXER_STAMP_START_ID         開始スタンプID（未設定ならログ出力のみ）
+// FLUXER_STAMP_STOP_ID          停止スタンプID（未設定ならログ出力のみ）
+// FLUXER_STAMP_ID_CHANNEL_ID    スタンプID取得用チャンネル（未設定なら無効）
+// FLUXER_EMOJI_EXCLUDED_CATEGORY_ID  !uni-emoji-count で除外するカテゴリ（任意）
+// FLUXER_SCHEDULE_REQUEST_CHANNEL_ID スケジュール画像の投稿依頼チャンネル（未設定なら無効）
+// FLUXER_SCHEDULE_POST_CHANNEL_ID    スケジュール画像の投稿先チャンネル（未設定なら無効）
+
+// ログで確認済みの uni-points-db。環境変数が無くても !uni-score が動くよう既定値にする。
+export const DEFAULT_SCORE_DB_CHANNEL_ID = "1583194116961865764";
 
 function clean(value) {
   const text = String(value ?? "").trim();
   return text === "" ? null : text;
+}
+
+function cleanList(value) {
+  const text = clean(value);
+  if (!text) return [];
+  return text.split(",").map((item) => item.trim()).filter(Boolean);
 }
 
 export function loadFluxerConfig(env = process.env) {
@@ -27,6 +44,15 @@ export function loadFluxerConfig(env = process.env) {
     boostDbChannelId: clean(env.FLUXER_BOOST_DB_CHANNEL_ID),
     bonusChannelId: clean(env.FLUXER_BONUS_CHANNEL_ID),
     songChannelId: clean(env.FLUXER_SONG_CHANNEL_ID),
+    scoreDbChannelId:
+      clean(env.FLUXER_SCORE_DB_CHANNEL_ID) ?? DEFAULT_SCORE_DB_CHANNEL_ID,
+    stampSongChannelIds: cleanList(env.FLUXER_STAMP_SONG_CHANNEL_IDS),
+    stampStartId: clean(env.FLUXER_STAMP_START_ID),
+    stampStopId: clean(env.FLUXER_STAMP_STOP_ID),
+    stampIdChannelId: clean(env.FLUXER_STAMP_ID_CHANNEL_ID),
+    emojiExcludedCategoryId: clean(env.FLUXER_EMOJI_EXCLUDED_CATEGORY_ID),
+    scheduleRequestChannelId: clean(env.FLUXER_SCHEDULE_REQUEST_CHANNEL_ID),
+    schedulePostChannelId: clean(env.FLUXER_SCHEDULE_POST_CHANNEL_ID),
   };
 }
 

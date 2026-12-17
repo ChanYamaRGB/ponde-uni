@@ -10,18 +10,8 @@ import { Client, Events } from "@fluxerjs/core";
 import { handleMessage } from "../vxbot/handler.mjs";
 import { decorateFluxerVxPayload } from "./vx-embed.mjs";
 
-// Discord形式の添付（{attachment: URL}）をFluxer形式（{url}）へ変換する。
-export function toFluxerPayload(payload) {
-  if (!payload?.files) return payload;
-  return {
-    ...payload,
-    files: payload.files.map((file) =>
-      file?.attachment
-        ? { url: file.attachment, name: file.name }
-        : file,
-    ),
-  };
-}
+export { toFluxerPayload } from "./webhook.mjs";
+import { sendViaWebhook, toFluxerPayload } from "./webhook.mjs";
 
 // 共通ハンドラが期待する形へFluxerのメッセージを合わせる。
 export async function adaptFluxerMessage(client, message) {
@@ -46,51 +36,22 @@ export async function adaptFluxerMessage(client, message) {
   };
 }
 
-// 投稿者の名前・アイコンで投稿するためのWebhook（チャンネルごとに1つ作成して再利用）。
-// Fluxerでは取得したWebhookにトークンが含まれず実行できないため、
-// 自分が作った古いWebhookは消してから作り直す（再起動のたびに増えないように）。
-const webhookCache = new Map();
-
+// 投稿者の名前・アイコンで投稿する（Webhook共通処理を使う）。
 export async function sendAsAuthor(client, adapted, payload) {
-  const channel = adapted._rawChannel;
-  if (!channel?.createWebhook || !channel?.fetchWebhooks) return null;
-  if (typeof channel.isThread === "function" && channel.isThread()) return null;
-
-  let webhook = webhookCache.get(channel.id);
-  if (!webhook) {
-    const hooks = await channel.fetchWebhooks().catch(() => []);
-    for (const hook of hooks) {
-      if (hook.user?.id === client.user?.id && hook.name === "VXTらいおん") {
-        await hook.delete().catch(() => {});
-      }
-    }
-    webhook = await channel.createWebhook({ name: "VXTらいおん" });
-    webhookCache.set(channel.id, webhook);
-  }
-
   const displayName =
     adapted.member?.displayName ||
     adapted.author.displayName ||
+    adapted.author.globalName ||
     adapted.author.username;
   const avatarUrl =
     adapted.member?.displayAvatarURL?.({ size: 256 }) ||
     adapted.author.displayAvatarURL?.({ size: 256 }) ||
     undefined;
-
-  try {
-    const sent = await webhook.send(
-      {
-        ...toFluxerPayload(payload),
-        username: displayName.slice(0, 80),
-        ...(avatarUrl ? { avatarUrl } : {}),
-      },
-      true,
-    );
-    return sent ?? true;
-  } catch (err) {
-    webhookCache.delete(channel.id); // 消されたWebhook等は次回作り直す
-    throw err;
-  }
+  return sendViaWebhook(client, adapted._rawChannel, payload, {
+    username: displayName,
+    avatarUrl,
+    webhookName: "VXTらいおん",
+  });
 }
 
 export default async function startFluxerVxBot(env = process.env) {

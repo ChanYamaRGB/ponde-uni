@@ -10,6 +10,12 @@ import cursiveMap from "../commands/uni/DB/cursive.mjs";
 import frakturMap from "../commands/uni/DB/fraktur.mjs";
 import minchoMap from "../commands/uni/DB/mincho.mjs";
 import typewriterMap from "../commands/uni/DB/typewriter.mjs";
+import { isFluxerAdmin } from "./admin.mjs";
+import { handleScoreCommand, parseUserId } from "./score.mjs";
+import { handleTeamCourseCommand } from "./teamcourse.mjs";
+import { handleEmojiCountCommand } from "./emoji-count.mjs";
+import { sendViaWebhook } from "./webhook.mjs";
+import { collectionValues } from "./db.mjs";
 
 export const FLUXER_PREFIX = "!";
 
@@ -53,6 +59,20 @@ export const HELP_TEXT = [
   "`!uni-string bold Hello` 文字列を指定形式に変換します",
   "　変換モード: blackboard / bold / cursive / fraktur / mincho / typewriter",
   "`!uni-intro` 自己紹介テンプレを表示します",
+  "`!uni-message @user 本文` その人の名前・アイコンで投稿します（添付画像も引き継ぎます）",
+  "`!uni-teamcourse 検索 キーワード` チームコース用に楽曲を検索します",
+  "`!uni-teamcourse コース名 | 曲1 EXPERT | 曲2 MASTER | 曲3 ULTIMA | LIFE 10 MISS` チームコースを作成します",
+  "`!uni-score add @user 100` 獲得ポイントを追加します（管理者専用）",
+  "`!uni-score remove @user 100` 獲得ポイントを減算します（管理者専用）",
+  "`!uni-score usable add @user 100` 使用可能ポイントを追加します（管理者専用）",
+  "`!uni-score usable remove @user 100` 使用可能ポイントを減算します（管理者専用）",
+  "`!uni-score tag @user BOOST` タグを適用します（BOOST / COURSE / ROLE_NAME / ROLE_COLOR、管理者専用）",
+  "`!uni-score ranking` ポイントランキング画像を表示します（管理者専用）",
+  "　※Fluxer側のポイントはDiscord側とは別管理です。",
+  "`!uni-stamp-song on` スタンプ楽曲機能をオンにします（管理者専用）",
+  "`!uni-stamp-song off` スタンプ楽曲機能をオフにします（管理者専用）",
+  "`!uni-stamp-song status` スタンプ楽曲機能の状態を表示します（管理者専用）",
+  "`!uni-emoji-count 2026 12` 指定月のカスタム絵文字使用回数を集計します（管理者専用）",
   "`!uni-help` この使い方を表示します",
 ].join("\n");
 
@@ -100,7 +120,10 @@ async function reply(message, payload) {
 }
 
 // 処理したら true、対象外なら false を返す。
-export async function handleFluxerMessage(message, { allowedGuildId = null, random = Math.random } = {}) {
+export async function handleFluxerMessage(
+  message,
+  { allowedGuildId = null, random = Math.random, client = null, config = {}, stampSong = null, deps = {} } = {},
+) {
   if (!message?.content || message.author?.bot) return false;
 
   const guildId = message.guildId ?? message.guild?.id ?? null;
@@ -166,6 +189,113 @@ export async function handleFluxerMessage(message, { allowedGuildId = null, rand
     case "uni-intro":
       await reply(message, INTRO_TEXT);
       return true;
+
+    case "uni-message": {
+      const match = message.content.match(/^!uni-message\s+(<@!?\d+>|\d+)\s+([\s\S]+)$/);
+      const userId = match ? parseUserId(match[1]) : null;
+      const content = match?.[2]?.trim();
+      if (!userId || !content) {
+        await reply(message, "使い方: `!uni-message @user 本文`");
+        return true;
+      }
+      const guild = message.guild ?? null;
+      const member = guild?.members?.resolve
+        ? await guild.members.resolve(userId).catch(() => null)
+        : null;
+      const mentioned = (message.mentions ?? []).find?.((user) => user.id === userId);
+      const username =
+        member?.displayName ?? mentioned?.globalName ?? mentioned?.username ?? userId;
+      const avatarUrl =
+        member?.displayAvatarURL?.({ size: 256 }) ??
+        mentioned?.displayAvatarURL?.({ size: 256 }) ??
+        undefined;
+      const files = collectionValues(message.attachments)
+        .filter((attachment) => attachment.url)
+        .map((attachment) => ({
+          url: attachment.url,
+          name: attachment.filename ?? attachment.name,
+        }));
+      const channel =
+        message.channel ??
+        (client ? await client.channels.fetch(message.channelId).catch(() => null) : null);
+      let sent = null;
+      try {
+        sent = await sendViaWebhook(
+          client,
+          channel,
+          { content, ...(files.length ? { files } : {}) },
+          { username, avatarUrl, webhookName: "Uni-Message Webhook" },
+        );
+      } catch (err) {
+        console.error("[fluxer] uni-message のWebhook送信に失敗しました:", err);
+      }
+      if (!sent) {
+        await reply(
+          message,
+          "❌ 送信できませんでした。botに「Webhookの管理」権限があるか確認してください。",
+        );
+        return true;
+      }
+      await message.delete().catch(() => {});
+      return true;
+    }
+
+    case "uni-teamcourse":
+      await handleTeamCourseCommand(message, args, { reply });
+      return true;
+
+    case "uni-score": {
+      if (!(await isFluxerAdmin(message, client))) {
+        await reply(message, "このコマンドは管理者だけが使えます。");
+        return true;
+      }
+      await handleScoreCommand(message, args, { client, config, reply, deps });
+      return true;
+    }
+
+    case "uni-stamp-song": {
+      if (!(await isFluxerAdmin(message, client))) {
+        await reply(message, "このコマンドは管理者だけが使えます。");
+        return true;
+      }
+      const state = String(args[0] ?? "").toLowerCase();
+      if (!stampSong || !["on", "off", "status"].includes(state)) {
+        await reply(message, "使い方: `!uni-stamp-song on` / `off` / `status`（管理者専用）");
+        return true;
+      }
+      try {
+        if (state === "status") {
+          const current = await stampSong.getState(client, config);
+          await reply(
+            message,
+            `スタンプ楽曲機能は現在 **${current.enabled ? "オン" : "オフ"}** です。実行中の楽曲送信は ${current.activeCount} 件です。`,
+          );
+        } else {
+          const result = await stampSong.setEnabled(client, config, state === "on");
+          const stoppedNote =
+            !result.enabled && result.stoppedCount > 0
+              ? `実行中だった楽曲送信 ${result.stoppedCount} 件も停止しました。`
+              : "";
+          await reply(
+            message,
+            `スタンプ楽曲機能を **${result.enabled ? "オン" : "オフ"}** にしました。${stoppedNote}`,
+          );
+        }
+      } catch (err) {
+        console.error("[fluxer] スタンプ楽曲機能のオンオフに失敗しました:", err);
+        await reply(message, "設定の保存に失敗しました。しばらくしてからもう一度お試しください。");
+      }
+      return true;
+    }
+
+    case "uni-emoji-count": {
+      if (!(await isFluxerAdmin(message, client))) {
+        await reply(message, "このコマンドは管理者だけが使えます。");
+        return true;
+      }
+      await handleEmojiCountCommand(message, args, { client, config, reply, deps });
+      return true;
+    }
 
     default:
       if (command.startsWith("uni-")) {

@@ -1,5 +1,6 @@
 import aa from './messageCreate/aa.mjs';
-import { trackMessage } from '../utils/profile-store.mjs';
+// カスタムプロフィール機能は一旦保留（2026-12-18）。活動記録も止める。
+// import { trackMessage } from '../utils/profile-store.mjs';
 import { isAllowedGuild } from '../utils/guild-guard.mjs';
 import { handleStampSongMessage } from '../utils/stamp-song.mjs';
 import { handleScheduleImageMessage, isScheduleImageRequestMessage } from '../utils/schedule-image-post.mjs';
@@ -18,9 +19,9 @@ export default async function(message) {
     return;
   }
 
-  // プロフィールカード用の活動記録（レベル・最終プレイ）。
-  // trackMessage 内で例外は握っているため、他の処理には影響しない。
-  await trackMessage(message);
+  // プロフィールカード用の活動記録（レベル・最終プレイ）は保留中。
+  // 再開時は上のimportとこの呼び出しのコメントを外す。
+  // await trackMessage(message);
 
   await aa(message);
   if (message.author.bot) return;

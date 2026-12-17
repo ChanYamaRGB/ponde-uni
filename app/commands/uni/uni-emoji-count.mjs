@@ -71,7 +71,8 @@ async function sendLongText(interaction, text) {
 }
 
 // 進捗表示の文を作る（パーセントと「完了」の間は全角空白、全体をバッククォートで囲む）
-function formatProgress(percent) {
+// Fluxer版（fluxer/emoji-count.mjs）と共有する
+export function formatProgress(percent) {
   const gauge = '█'.repeat(Math.round(percent / 10)) + '　'.repeat(10 - Math.round(percent / 10));
   return `\`集計中... ${percent}%　完了[${gauge}]\``;
 }

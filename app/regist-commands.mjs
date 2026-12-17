@@ -14,6 +14,9 @@ export default async (guildId = getAllowedGuildId()) => {
     const commandsPath = path.join(foldersPath, folder);
     const commandFiles = fs.readdirSync(commandsPath).filter(file => file.endsWith('.mjs'));
     for (const file of commandFiles) {
+      // カスタムプロフィール機能は一旦保留（2026-12-18）。登録もしない。
+      // 再開時はこのスキップを外すだけでよい。
+      if (file === 'uni-profile.mjs') continue;
       const filePath = path.join(commandsPath, file);
       const module = await import(filePath);
       // data が無いファイルは全体を落とさずスキップする（main.mjs 側と挙動を揃える）
