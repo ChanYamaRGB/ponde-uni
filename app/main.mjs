@@ -12,14 +12,20 @@ import startVxBot from './vxbot/start.mjs';
 import startFluxerBot from './fluxer/start.mjs';
 import startFluxerVxBot from './fluxer/vx-start.mjs';
 import { isAllowedGuild, getAllowedGuildId, setAllowedGuildId } from './utils/guild-guard.mjs';
-import { FormData as UndiciFormData } from "undici";
+import {
+  FormData as UndiciFormData,
+  Agent as UndiciAgent,
+  setGlobalDispatcher,
+} from "undici";
 
-// Node 22 の組み込み FormData は、discord.js が使う undici 5 の
-// fetch に渡すと「body must be a FormData created by this undici
-// package instance」で弾かれ、画像添付の投稿が失敗する。
-// discord.js と同じ undici の FormData を全体で使う。
-// Fluxer 側は自前の undici 8 の FormData を明示的に使うため影響しない。
+// Fluxer 用 undici 8 が読み込み時に全体の通信先（global dispatcher）を
+// 自前の Agent に設定するため、discord.js（undici 5）の画像添付投稿が
+// 「body must be a FormData created by this undici package instance」で
+// 弾かれる。全体の FormData と通信先を discord.js と同じ undici 5 に
+// そろえる。Fluxer 側は自前の Agent と FormData を明示的に使うため
+// 影響しない。
 globalThis.FormData = UndiciFormData;
+setGlobalDispatcher(new UndiciAgent());
 
 // Koyeb等のヘルスチェック／常駐確認用にポートを開けるだけのサーバー。
 // 以前あった「POSTが10回届いたら trigger() を呼ぶ」処理は、trigger が
