@@ -89,7 +89,25 @@ export async function postOrDelete(client, now = new Date()) {
     if (!ctx) return;
 
     const { dbChannel, channel, dataEntry } = ctx;
-    if (dataEntry?.data?.messageId) return;
+    if (dataEntry?.data?.messageId) {
+      // 記録があっても告知自体が消えていたら出し直す。
+      // ただし前回分の記録が残っているだけの場合もあるため、
+      // 投稿日が今日でない記録は出し直しの対象にする。
+      const postedToday =
+        dataEntry.data.date ===
+        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      if (postedToday) {
+        const existing = await channel.messages
+          .fetch(dataEntry.data.messageId)
+          .catch(() => null);
+        if (existing) return;
+      } else {
+        const old = await channel.messages
+          .fetch(dataEntry.data.messageId)
+          .catch(() => null);
+        if (old) await old.delete().catch(() => {});
+      }
+    }
 
     const msg = await channel.send({
       content: "# ブースト日です‼️",
@@ -100,7 +118,10 @@ export async function postOrDelete(client, now = new Date()) {
 
     await saveData(
       dbChannel,
-      { messageId: msg.id },
+      {
+        messageId: msg.id,
+        date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`,
+      },
       dataEntry?.message
     );
 
@@ -126,6 +147,18 @@ export async function deleteAfterBoostDay(client, now = new Date()) {
   await deletePost(client);
 }
 
+// 起動時の取りこぼし補正。朝7時の投稿処理がクラッシュ等で
+// 中断されたまま再起動した場合でも、その日の告知を出し直す。
+// 午前2時前は前日の告知を消さないため何もしない。
+export async function reconcileBoostPost(client, now = new Date()) {
+  const hour = now.getHours();
+  if (hour >= 7) {
+    await postOrDelete(client, now);
+  } else if (hour >= 2) {
+    await deleteAfterBoostDay(client, now);
+  }
+}
+
 export default function schedule_post(client) {
 
   const scheduleDaily = (hour, fn) => {
@@ -142,8 +175,12 @@ export default function schedule_post(client) {
         next.setDate(next.getDate() + 1);
       }
 
-      setTimeout(() => {
-        fn(client);
+      setTimeout(async () => {
+        try {
+          await fn(client);
+        } catch (error) {
+          console.error("ブースト告知の更新に失敗しました:", error);
+        }
         tick();
       }, next - now);
     };

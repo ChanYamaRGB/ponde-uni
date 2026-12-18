@@ -5,7 +5,7 @@ import { Client, Collection, GatewayIntentBits, ActivityType } from "discord.js"
 import CommandsRegister from "./regist-commands.mjs";
 import schedule_update from './utils/schedule-update.mjs';
 import song_update from './utils/song-update.mjs';
-import boostDates from './utils/boostDates.mjs';
+import boostDates, { reconcileBoostPost } from './utils/boostDates.mjs';
 import { updateEvents, scheduleEventUpdates } from './utils/eventMessages.mjs';
 import { isScheduleImageRequestMessage, processPendingScheduleImageRequests, scheduleScheduleImageRequestPolling } from './utils/schedule-image-post.mjs';
 import startVxBot from './vxbot/start.mjs';
@@ -178,6 +178,9 @@ client.on("ready", async () => {
   await detectAllowedGuild();
 
   await boostDates(client);
+  await reconcileBoostPost(client).catch((error) => {
+    console.error("[boost] 起動時のブースト告知確認に失敗しました:", error);
+  });
   await schedule_update(client);
   await song_update(client, true);
   await updateEvents(client);
