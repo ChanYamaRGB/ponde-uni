@@ -4,7 +4,7 @@ import { AttachmentBuilder, EmbedBuilder } from "discord.js";
 // Muse側の定期実行が依頼用チャンネル（イベントDBチャンネル）へWebhookで送る。
 // ponde-uni本体はその依頼を受け取り、スケジュール投稿チャンネルへembedで投稿する。
 export const SCHEDULE_REQUEST_CHANNEL_ID = "1509445014906736750";
-export const SCHEDULE_POST_CHANNEL_ID = "1373867969163038730";
+export const SCHEDULE_POST_CHANNEL_ID = "1583907161094754405";
 export const SCHEDULE_REQUEST_MARKER = "PONDE_UNI_SCHEDULE_IMAGE_REQUEST_V1";
 
 const POSTED_TYPE = "schedule-image-posted";
