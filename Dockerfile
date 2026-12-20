@@ -2,7 +2,8 @@
 FROM node:22-alpine
 
 # タイムゾーンを日本時間にする（Alpineにはtzdataが含まれないため明示的に入れる）
-RUN apk add --no-cache tzdata
+# ffmpegはmuse-voiceの返答音声（wav）の再生変換に使う
+RUN apk add --no-cache tzdata ffmpeg
 ENV TZ=Asia/Tokyo
 
 # 作業ディレクトリを /app に

@@ -11,6 +11,7 @@ import { isScheduleImageRequestMessage, processPendingScheduleImageRequests, sch
 import startVxBot from './vxbot/start.mjs';
 import startFluxerBot from './fluxer/start.mjs';
 import startFluxerVxBot from './fluxer/vx-start.mjs';
+import startMuseVoice from './muse-voice/start.mjs';
 import { isAllowedGuild, getAllowedGuildId, setAllowedGuildId } from './utils/guild-guard.mjs';
 import {
   FormData as UndiciFormData,
@@ -288,6 +289,12 @@ async function start() {
   // VXTらいおんのFluxer版（別アプリ）も同じコンテナで同居起動する。
   await startFluxerVxBot().catch((err) => {
     console.error("[fluxer-vx] 起動に失敗しました（他は継続します）:", err);
+  });
+
+  // muse-voice（別アプリ、Discord通話の耳と口）も同じコンテナで同居起動する。
+  // トークン未設定の間はスキップし、失敗しても他は止めない。
+  await startMuseVoice().catch((err) => {
+    console.error("[muse-voice] 起動に失敗しました（他は継続します）:", err);
   });
 }
 
