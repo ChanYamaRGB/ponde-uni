@@ -3,6 +3,25 @@
 import assert from "node:assert/strict";
 import { discordPcmTo16kMono, encodeWav, rmsInt16 } from "./audio.mjs";
 import { TYPES, decodeMessage, encodeMessage, newId } from "./protocol.mjs";
+import { SLASH_COMMANDS, SLASH_COMMAND_NAMES } from "./commands.mjs";
+
+// スラッシュコマンド定義: 5件そろい、名前と選択肢が正しい
+assert.deepEqual(
+  [...SLASH_COMMAND_NAMES].sort(),
+  ["muse-join", "muse-leave", "muse-ping", "muse-say", "muse-voice"],
+);
+for (const command of SLASH_COMMANDS) {
+  assert.match(command.name, /^[a-z-]{1,32}$/);
+  assert.ok(command.description.length > 0);
+}
+const voiceCommand = SLASH_COMMANDS.find((c) => c.name === "muse-voice");
+assert.deepEqual(
+  voiceCommand.options[0].choices.map((c) => c.value),
+  ["mio", "yamato"],
+);
+const sayCommand = SLASH_COMMANDS.find((c) => c.name === "muse-say");
+assert.equal(sayCommand.options[0].name, "text");
+assert.equal(sayCommand.options[0].required, true);
 
 // プロトコル: エンコードとデコードが往復する
 const utterance = {
