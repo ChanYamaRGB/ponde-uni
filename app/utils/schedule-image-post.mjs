@@ -4,6 +4,8 @@ import { AttachmentBuilder, EmbedBuilder } from "discord.js";
 // Muse側の定期実行が依頼用チャンネル（イベントDBチャンネル）へWebhookで送る。
 // ponde-uni本体はその依頼を受け取り、スケジュール投稿チャンネルへembedで投稿する。
 export const SCHEDULE_REQUEST_CHANNEL_ID = "1509445014906736750";
+// Webhookが旧スケジュールチャンネルに作成されているため、そちらへ届いた依頼も受け付ける。
+export const SCHEDULE_REQUEST_CHANNEL_IDS = [SCHEDULE_REQUEST_CHANNEL_ID, "1373867969163038730"];
 export const SCHEDULE_POST_CHANNEL_ID = "1583907161094754405";
 export const SCHEDULE_REQUEST_MARKER = "PONDE_UNI_SCHEDULE_IMAGE_REQUEST_V1";
 
@@ -92,7 +94,7 @@ export function parseScheduleImageRequest(content) {
 
 export function isScheduleImageRequestMessage(message) {
   return Boolean(
-    message?.channelId === SCHEDULE_REQUEST_CHANNEL_ID &&
+    SCHEDULE_REQUEST_CHANNEL_IDS.includes(message?.channelId) &&
       message?.webhookId &&
       message?.author?.bot &&
       parseScheduleImageRequest(message.content)
@@ -100,14 +102,7 @@ export function isScheduleImageRequestMessage(message) {
 }
 
 export function buildScheduleEmbed(request) {
-  const embed = new EmbedBuilder()
-    .setTitle(request.title)
-    .setColor(request.color)
-    .setImage(`attachment://${request.filename}`)
-    .setFooter({ text: "CHUNITHMスケジュール" })
-    .setTimestamp(new Date());
-  if (request.description) embed.setDescription(request.description);
-  return embed;
+  return new EmbedBuilder().setImage(`attachment://${request.filename}`);
 }
 
 function parsePostedRecord(message) {
@@ -164,7 +159,7 @@ export async function handleScheduleImageMessage(message, deps = {}) {
 
   const client = deps.client ?? message.client;
   const requestChannel =
-    deps.requestChannel ?? (await client.channels.fetch(SCHEDULE_REQUEST_CHANNEL_ID));
+    deps.requestChannel ?? message.channel ?? (await client.channels.fetch(message.channelId));
   const postChannel =
     deps.postChannel ?? (await client.channels.fetch(SCHEDULE_POST_CHANNEL_ID));
   if (!requestChannel?.isTextBased() || !postChannel?.isTextBased()) {
@@ -204,8 +199,17 @@ export async function handleScheduleImageMessage(message, deps = {}) {
 
 // Bot停止中に届いた依頼や、投稿に失敗して残った依頼を拾う。
 export async function processPendingScheduleImageRequests(client, deps = {}) {
-  const requestChannel =
-    deps.requestChannel ?? (await client.channels.fetch(SCHEDULE_REQUEST_CHANNEL_ID));
+  if (!deps.requestChannel) {
+    let total = 0;
+    for (const channelId of SCHEDULE_REQUEST_CHANNEL_IDS) {
+      const channel = await client.channels.fetch(channelId).catch(() => null);
+      if (channel?.isTextBased()) {
+        total += await processPendingScheduleImageRequests(client, { ...deps, requestChannel: channel });
+      }
+    }
+    return total;
+  }
+  const requestChannel = deps.requestChannel;
   if (!requestChannel?.isTextBased()) return 0;
 
   const messages = await requestChannel.messages.fetch({ limit: 100 });
