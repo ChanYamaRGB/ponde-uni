@@ -16,7 +16,8 @@
 //                               ponde-uni本体の対象サーバー判定は流用しない
 //                               （muse-voiceの招待先が別サーバーの場合があるため）
 //
-// Discord側のコマンド:
+// Discord側のコマンド（スラッシュ／従来形式の両対応）:
+//   /muse-join / /muse-leave / /muse-say / /muse-voice / /muse-ping
 //   !muse-join / !muse-leave / !muse-say 文章 / !muse-voice mio|yamato / !muse-ping
 
 import { Client, GatewayIntentBits, ActivityType, AttachmentBuilder } from "discord.js";
@@ -33,6 +34,7 @@ import {
 import prism from "prism-media";
 import { discordPcmTo16kMono, encodeWav, rmsInt16 } from "./audio.mjs";
 import { TYPES, decodeMessage, encodeMessage, newId } from "./protocol.mjs";
+import { SLASH_COMMANDS, SLASH_COMMAND_NAMES } from "./commands.mjs";
 
 const SILENCE_MS = 800;
 
@@ -260,24 +262,77 @@ export default async function startMuseVoice() {
     state.recordingUsers.clear();
   }
 
-  function ignoreReason(message) {
-    if (allowedGuildId && message.guildId !== allowedGuildId) {
-      return `guild ${message.guildId} is not MUSE_VOICE_GUILD_ID`;
+  function ignoreReason({ guildId, userId, ownerId }) {
+    if (allowedGuildId && guildId !== allowedGuildId) {
+      return `guild ${guildId} is not MUSE_VOICE_GUILD_ID`;
     }
     if (allowedUserIds.length > 0) {
-      return allowedUserIds.includes(message.author.id)
+      return allowedUserIds.includes(userId)
         ? null
-        : `user ${message.author.id} is not in MUSE_VOICE_ALLOWED_USER_IDS (${allowedUserIds.length} ids)`;
+        : `user ${userId} is not in MUSE_VOICE_ALLOWED_USER_IDS (${allowedUserIds.length} ids)`;
     }
-    return message.guild?.ownerId === message.author.id
+    return ownerId === userId
       ? null
-      : `user ${message.author.id} is not the guild owner`;
+      : `user ${userId} is not the guild owner`;
   }
 
-  client.once("ready", () => {
+  // スラッシュコマンドと従来形式で共通のコマンド実行。
+  // command は "muse-join" 形式、reply は文字列を返す関数。
+  async function executeCommand({ command, arg, member, channelId, reply }) {
+    if (command === "muse-ping") {
+      await reply("pong。通話に参加できます。");
+    } else if (command === "muse-join") {
+      const voiceChannel = member?.voice?.channel;
+      if (!voiceChannel) {
+        await reply("先にボイスチャンネルへ入ってから、もう一度送ってください。");
+        return;
+      }
+      if (!dbChannelId) {
+        await reply("受け渡し用チャンネル（MUSE_VOICE_DB_CHANNEL_ID）が未設定です。");
+        return;
+      }
+      await join(voiceChannel, channelId);
+      await reply(`「${voiceChannel.name}」に参加しました。話しかけてください。`);
+    } else if (command === "muse-leave") {
+      leave();
+      await reply("通話から退出しました。");
+    } else if (command === "muse-say") {
+      if (!state.connection) {
+        await reply("まだ通話に参加していません。/muse-join を先に送ってください。");
+        return;
+      }
+      state.textChannelId = channelId;
+      await postToDb({
+        type: TYPES.sayRequest,
+        id: newId("say"),
+        text: arg || "テストです。",
+        voice: state.voice,
+        textChannelId: state.textChannelId,
+      });
+      await reply("読み上げを依頼しました。");
+    } else if (command === "muse-voice") {
+      if (arg === "mio" || arg === "yamato") {
+        state.voice = arg;
+        await reply(`声を ${arg} に切り替えました。`);
+      } else {
+        await reply("声は mio か yamato を指定してください。");
+      }
+    }
+  }
+
+  client.once("ready", async () => {
     console.log(
       `[muse-voice] ${client.user.tag} がログインしました。参加サーバー: ${client.guilds.cache.size}件`,
     );
+    // スラッシュコマンドをギルドコマンドとして登録する（反映は即時）
+    for (const guild of client.guilds.cache.values()) {
+      try {
+        await client.application.commands.set(SLASH_COMMANDS, guild.id);
+        console.log(`[muse-voice] スラッシュコマンドを登録しました（guild ${guild.id}）`);
+      } catch (err) {
+        console.error("[muse-voice] スラッシュコマンド登録に失敗しました:", err.message);
+      }
+    }
     if (!dbChannelId) {
       console.log("[muse-voice] MUSE_VOICE_DB_CHANNEL_ID 未設定のため、受け渡しはできません。");
     }
@@ -328,55 +383,65 @@ export default async function startMuseVoice() {
     if (message.author.bot || !message.guild) return;
     const content = message.content.trim();
     if (!content.startsWith("!muse-")) return;
-    const reason = ignoreReason(message);
+    const reason = ignoreReason({
+      guildId: message.guildId,
+      userId: message.author.id,
+      ownerId: message.guild.ownerId,
+    });
     if (reason) {
       console.log(`[muse-voice] ignored command: ${reason}`);
       return;
     }
-    const [command, ...rest] = content.split(/\s+/);
-    const arg = rest.join(" ");
+    const [rawCommand, ...rest] = content.split(/\s+/);
     try {
-      if (command === "!muse-ping") {
-        await message.reply("pong。通話に参加できます。");
-      } else if (command === "!muse-join") {
-        const voiceChannel = message.member?.voice?.channel;
-        if (!voiceChannel) {
-          await message.reply("先にボイスチャンネルへ入ってから、もう一度送ってください。");
-          return;
-        }
-        if (!dbChannelId) {
-          await message.reply("受け渡し用チャンネル（MUSE_VOICE_DB_CHANNEL_ID）が未設定です。");
-          return;
-        }
-        await join(voiceChannel, message.channelId);
-        await message.reply(`「${voiceChannel.name}」に参加しました。話しかけてください。`);
-      } else if (command === "!muse-leave") {
-        leave();
-        await message.reply("通話から退出しました。");
-      } else if (command === "!muse-say") {
-        if (!state.connection) {
-          await message.reply("まだ通話に参加していません。!muse-join を先に送ってください。");
-          return;
-        }
-        state.textChannelId = message.channelId;
-        await postToDb({
-          type: TYPES.sayRequest,
-          id: newId("say"),
-          text: arg || "テストです。",
-          voice: state.voice,
-          textChannelId: state.textChannelId,
-        });
-      } else if (command === "!muse-voice") {
-        if (arg === "mio" || arg === "yamato") {
-          state.voice = arg;
-          await message.reply(`声を ${arg} に切り替えました。`);
-        } else {
-          await message.reply("声は mio か yamato を指定してください。");
-        }
-      }
+      await executeCommand({
+        command: rawCommand.slice(1),
+        arg: rest.join(" "),
+        member: message.member,
+        channelId: message.channelId,
+        reply: (text) => message.reply(text),
+      });
     } catch (err) {
       console.error("[muse-voice] command failed:", err.message);
       await message.reply(`失敗しました：${err.message}`).catch(() => {});
+    }
+  });
+
+  client.on("interactionCreate", async (interaction) => {
+    if (!interaction.isChatInputCommand()) return;
+    if (!SLASH_COMMAND_NAMES.has(interaction.commandName)) return;
+    if (!interaction.guild) return;
+    const reason = ignoreReason({
+      guildId: interaction.guildId,
+      userId: interaction.user.id,
+      ownerId: interaction.guild.ownerId,
+    });
+    if (reason) {
+      console.log(`[muse-voice] ignored slash command: ${reason}`);
+      await interaction
+        .reply({ content: "このコマンドを使う権限がありません。", ephemeral: true })
+        .catch(() => {});
+      return;
+    }
+    // 参加処理などで3秒を超える場合があるため、先に応答を保留する
+    await interaction.deferReply({ ephemeral: true }).catch(() => {});
+    const arg =
+      interaction.options.getString("text") ??
+      interaction.options.getString("voice") ??
+      "";
+    try {
+      await executeCommand({
+        command: interaction.commandName,
+        arg,
+        member: interaction.member,
+        channelId: interaction.channelId,
+        reply: (text) => interaction.editReply(text),
+      });
+    } catch (err) {
+      console.error("[muse-voice] slash command failed:", err.message);
+      await interaction
+        .editReply(`失敗しました：${err.message}`)
+        .catch(() => {});
     }
   });
 
