@@ -102,7 +102,7 @@ export function isScheduleImageRequestMessage(message) {
 }
 
 export function buildScheduleEmbed(request) {
-  return new EmbedBuilder().setImage(`attachment://${request.filename}`);
+  return new EmbedBuilder().setColor(request.color).setImage(`attachment://${request.filename}`);
 }
 
 function parsePostedRecord(message) {
