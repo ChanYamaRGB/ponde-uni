@@ -1,11 +1,10 @@
 import { AttachmentBuilder, EmbedBuilder } from "discord.js";
 
 // スペース「CHUNITHMスケジュール画像投稿」の投稿ボタンで作られた依頼は、
-// Muse側の定期実行が依頼用チャンネル（イベントDBチャンネル）へWebhookで送る。
+// Muse側の定期実行が依頼用チャンネルへWebhookで送る。
 // ponde-uni本体はその依頼を受け取り、スケジュール投稿チャンネルへembedで投稿する。
-export const SCHEDULE_REQUEST_CHANNEL_ID = "1509445014906736750";
-// Webhookが旧スケジュールチャンネルに作成されているため、そちらへ届いた依頼も受け付ける。
-export const SCHEDULE_REQUEST_CHANNEL_IDS = [SCHEDULE_REQUEST_CHANNEL_ID, "1373867969163038730", "1584016053007290428"];
+export const SCHEDULE_REQUEST_CHANNEL_ID = "1584019800428904468";
+export const SCHEDULE_REQUEST_CHANNEL_IDS = [SCHEDULE_REQUEST_CHANNEL_ID];
 export const SCHEDULE_POST_CHANNEL_ID = "1583907161094754405";
 export const SCHEDULE_RECORD_CHANNEL_ID = "1584016053007290428";
 export const SCHEDULE_REQUEST_MARKER = "PONDE_UNI_SCHEDULE_IMAGE_REQUEST_V1";
