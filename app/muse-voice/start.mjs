@@ -12,6 +12,9 @@
 //   MUSE_VOICE_DB_CHANNEL_ID    受け渡し用の非公開テキストチャンネルID
 //   MUSE_VOICE_ALLOWED_USER_IDS コマンドを受け付けるユーザーID（カンマ区切り。
 //                               未設定の間はサーバー所有者のみ）
+//   MUSE_VOICE_GUILD_ID         任意。設定するとそのサーバー以外では反応しない。
+//                               ponde-uni本体の対象サーバー判定は流用しない
+//                               （muse-voiceの招待先が別サーバーの場合があるため）
 //
 // Discord側のコマンド:
 //   !muse-join / !muse-leave / !muse-say 文章 / !muse-voice mio|yamato / !muse-ping
@@ -30,7 +33,6 @@ import {
 import prism from "prism-media";
 import { discordPcmTo16kMono, encodeWav, rmsInt16 } from "./audio.mjs";
 import { TYPES, decodeMessage, encodeMessage, newId } from "./protocol.mjs";
-import { isAllowedGuild } from "../utils/guild-guard.mjs";
 
 const SILENCE_MS = 800;
 
@@ -45,6 +47,7 @@ export default async function startMuseVoice() {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  const allowedGuildId = process.env.MUSE_VOICE_GUILD_ID || "";
 
   const client = new Client({
     intents: [
@@ -257,10 +260,18 @@ export default async function startMuseVoice() {
     state.recordingUsers.clear();
   }
 
-  function isAllowed(message) {
-    if (!isAllowedGuild(message.guildId)) return false;
-    if (allowedUserIds.length > 0) return allowedUserIds.includes(message.author.id);
-    return message.guild?.ownerId === message.author.id;
+  function ignoreReason(message) {
+    if (allowedGuildId && message.guildId !== allowedGuildId) {
+      return `guild ${message.guildId} is not MUSE_VOICE_GUILD_ID`;
+    }
+    if (allowedUserIds.length > 0) {
+      return allowedUserIds.includes(message.author.id)
+        ? null
+        : `user ${message.author.id} is not in MUSE_VOICE_ALLOWED_USER_IDS (${allowedUserIds.length} ids)`;
+    }
+    return message.guild?.ownerId === message.author.id
+      ? null
+      : `user ${message.author.id} is not the guild owner`;
   }
 
   client.once("ready", () => {
@@ -317,8 +328,9 @@ export default async function startMuseVoice() {
     if (message.author.bot || !message.guild) return;
     const content = message.content.trim();
     if (!content.startsWith("!muse-")) return;
-    if (!isAllowed(message)) {
-      console.log(`[muse-voice] ignored command from ${message.author.id} in guild ${message.guildId}`);
+    const reason = ignoreReason(message);
+    if (reason) {
+      console.log(`[muse-voice] ignored command: ${reason}`);
       return;
     }
     const [command, ...rest] = content.split(/\s+/);
