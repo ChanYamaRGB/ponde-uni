@@ -7,6 +7,7 @@ export const SCHEDULE_REQUEST_CHANNEL_ID = "1509445014906736750";
 // Webhookが旧スケジュールチャンネルに作成されているため、そちらへ届いた依頼も受け付ける。
 export const SCHEDULE_REQUEST_CHANNEL_IDS = [SCHEDULE_REQUEST_CHANNEL_ID, "1373867969163038730"];
 export const SCHEDULE_POST_CHANNEL_ID = "1583907161094754405";
+export const SCHEDULE_RECORD_CHANNEL_ID = "1584016053007290428";
 export const SCHEDULE_REQUEST_MARKER = "PONDE_UNI_SCHEDULE_IMAGE_REQUEST_V1";
 
 const POSTED_TYPE = "schedule-image-posted";
@@ -166,7 +167,12 @@ export async function handleScheduleImageMessage(message, deps = {}) {
     throw new Error("スケジュール投稿用チャンネルを取得できませんでした");
   }
 
-  const postedIds = deps.postedIds ?? (await fetchPostedRequestIds(requestChannel));
+  const recordChannel =
+    deps.recordChannel ??
+    (requestChannel.id === SCHEDULE_RECORD_CHANNEL_ID
+      ? requestChannel
+      : await client.channels.fetch(SCHEDULE_RECORD_CHANNEL_ID));
+  const postedIds = deps.postedIds ?? (await fetchPostedRequestIds(recordChannel));
   if (postedIds.has(request.requestId)) {
     await message.delete().catch(() => {});
     return "already-posted";
@@ -181,7 +187,7 @@ export async function handleScheduleImageMessage(message, deps = {}) {
   });
 
   // 二重投稿防止のため、依頼を消す前に投稿済み記録を残す。
-  await requestChannel.send(
+  await recordChannel.send(
     JSON.stringify({
       type: POSTED_TYPE,
       requestId: request.requestId,
@@ -229,7 +235,8 @@ export async function processPendingScheduleImageRequests(client, deps = {}) {
         ...deps,
         client,
         requestChannel,
-        postedIds,
+        // 投稿記録はschedule-dbチャンネル側にあるため、依頼チャンネルの走査結果は渡さない。
+        ...(requestChannel.id === SCHEDULE_RECORD_CHANNEL_ID ? { postedIds } : {}),
       });
       if (result === "posted" || result === "already-posted") processed += 1;
     } catch (error) {
