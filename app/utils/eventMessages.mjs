@@ -14,12 +14,6 @@ export const EVENTS = [
     file: "pmarusama.png"
   },
   {
-    id: "stream",
-    start: "2026-10-22",
-    end: "2026-12-09",
-    file: "stream.png"
-  },
-  {
     id: "gesen",
     start: "2026-10-29",
     end: "2026-12-30",
@@ -30,12 +24,6 @@ export const EVENTS = [
     start: "2026-10-29",
     end: "2026-12-30",
     file: "musedash.png"
-  },
-  {
-    id: "kop8th",
-    start: "2026-12-04",
-    end: "2026-12-20",
-    file: "kop8th.png"
   },
   {
     id: "kaguya",
@@ -62,18 +50,6 @@ export const EVENTS = [
     file: "datealive.png"
   },
   {
-    id: "dokidoki",
-    start: "2026-12-10",
-    end: "2026-12-20",
-    file: "dokidoki.png"
-  },
-  {
-    id: "iyowa",
-    start: "2026-12-10",
-    end: "2026-12-20",
-    file: "iyowa.png"
-  },
-  {
     id: "unlock-juman",
     start: "2026-12-10",
     end: "2027-02-03",
@@ -81,6 +57,12 @@ export const EVENTS = [
   },
   // からめるは期間限定ではないため、終了日は暫定で開始から1年後。
   // 新バージョン情報が出たら、その開始までに終了日を変更する。
+  {
+    id: "watanare",
+    start: "2026-12-24",
+    end: "2027-02-03",
+    file: "watanare.png"
+  },
   {
     id: "karameru",
     start: "2026-12-10",
