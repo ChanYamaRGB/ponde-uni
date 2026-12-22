@@ -17,6 +17,7 @@ import { BONUS_BY_MONTH } from "../utils/schedule-update.mjs";
 import {
   getJstDateParts,
   pickDailySong,
+  dailySongChannelName,
 } from "../utils/song-update.mjs";
 import channelNamePools from "../utils/DB/songs.mjs";
 
@@ -256,7 +257,10 @@ export async function updateFluxerBonusChannel(client, config, nowMs = Date.now(
 
 export async function updateFluxerSongChannel(client, config, nowMs = Date.now()) {
   const { dateStr, weekday } = getJstDateParts(nowMs);
-  const name = pickDailySong(dateStr, channelNamePools[weekday]);
+  const name = dailySongChannelName(
+    weekday,
+    pickDailySong(dateStr, channelNamePools[weekday]),
+  );
   if (!name) return;
   await renameVoiceChannel(
     client,
