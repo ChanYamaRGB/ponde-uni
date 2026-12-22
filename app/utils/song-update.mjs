@@ -19,6 +19,18 @@ const targetChannelId = "1380956236454953063"; // ボイスチャンネルID
 
 const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
 
+// ジャンル（songs.mjsのキー0〜6＝曜日）ごとの絵文字。
+// チャンネル名では「絵文字＋半角スペース＋曲名」で表示する。
+// songs.mjs自体の曲名は正式名のまま保つ（攻略Wikiとの差分調査や
+// チームコースの曲名検索に影響しないようにするため）。
+export const GENRE_EMOJI = ["❤️", "📺", "⛩️", "🚀", "🎸", "☄️", "🎹"];
+
+export function dailySongChannelName(weekday, song) {
+if (!song) return song;
+const emoji = GENRE_EMOJI[weekday];
+return emoji ? `${emoji} ${song}` : song;
+}
+
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -84,7 +96,7 @@ console.warn(`⚠️ ${weekdays[weekday]}曜の曲リストが見つかりませ
 return;
 }
 
-const newName = pickDailySong(dateStr, pool);
+const newName = dailySongChannelName(weekday, pickDailySong(dateStr, pool));
 
 try {
 const channel = await client.channels.fetch(targetChannelId);
