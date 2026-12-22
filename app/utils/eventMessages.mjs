@@ -64,6 +64,12 @@ export const EVENTS = [
     file: "watanare.png"
   },
   {
+    id: "mate-campaign-12",
+    start: "2026-12-24",
+    end: "2027-02-24",
+    file: "mate-campaign-12.png"
+  },
+  {
     id: "karameru",
     start: "2026-12-10",
     end: "2027-12-10",
