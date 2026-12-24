@@ -28,17 +28,17 @@ function firstAttachment(message) {
   return collectionValues(attachments)[0] ?? null;
 }
 
-async function loadPostedIds(client, requestChannel) {
+async function loadPostedRecords(client, requestChannel) {
   const messages = await fetchAllMessages(requestChannel).catch(() => []);
-  const posted = new Set();
+  const records = [];
   for (const message of messages) {
     if (client?.user?.id && message.author?.id !== client.user.id) continue;
     try {
       const data = JSON.parse(message.content);
-      if (data?.kind === POSTED_KIND && data.requestId) posted.add(data.requestId);
+      if (data?.kind === POSTED_KIND && data.requestId) records.push(data);
     } catch {}
   }
-  return posted;
+  return records;
 }
 
 export async function handleFluxerScheduleMessage(message, client, config, deps = {}) {
@@ -57,7 +57,8 @@ export async function handleFluxerScheduleMessage(message, client, config, deps 
     throw new Error("スケジュール投稿用チャンネルを取得できませんでした");
   }
 
-  const postedIds = deps.postedIds ?? (await loadPostedIds(client, requestChannel));
+  const postedRecords = deps.postedRecords ?? (await loadPostedRecords(client, requestChannel));
+  const postedIds = deps.postedIds ?? new Set(postedRecords.map((record) => record.requestId));
   if (postedIds.has(request.requestId)) {
     await message.delete().catch(() => {});
     return "already-posted";
@@ -90,10 +91,27 @@ export async function handleFluxerScheduleMessage(message, client, config, deps 
     .setTimestamp(new Date());
   if (request.description) embed.setDescription(request.description);
 
-  const posted = await postChannel.send({
+  const payload = {
     embeds: [embed],
     files: [new AttachmentBuilder(image, { name: request.filename })],
-  });
+  };
+  let posted = null;
+  let updated = false;
+  const existing = postedRecords.find(
+    (record) =>
+      Number(record.year) === request.year &&
+      Number(record.month) === request.month &&
+      typeof record.messageId === "string" &&
+      record.messageId,
+  );
+  if (existing && typeof postChannel.messages?.fetch === "function") {
+    const target = await postChannel.messages.fetch(existing.messageId).catch(() => null);
+    if (target) {
+      posted = await target.edit({ ...payload, attachments: [] });
+      updated = true;
+    }
+  }
+  if (!posted) posted = await postChannel.send(payload);
 
   await requestChannel.send(
     JSON.stringify({
@@ -106,9 +124,9 @@ export async function handleFluxerScheduleMessage(message, client, config, deps 
   );
   await message.delete().catch(() => {});
   console.log(
-    `[fluxer] ${request.year}年${request.month}月のスケジュール画像をembed投稿しました (messageId=${posted.id})`,
+    `[fluxer] ${request.year}年${request.month}月のスケジュール画像をembed${updated ? "編集して更新" : "投稿"}しました (messageId=${posted.id})`,
   );
-  return "posted";
+  return updated ? "updated" : "posted";
 }
 
 export async function processPendingFluxerScheduleRequests(client, config, deps = {}) {
@@ -118,7 +136,7 @@ export async function processPendingFluxerScheduleRequests(client, config, deps 
   if (!requestChannel) return 0;
 
   const messages = await fetchAllMessages(requestChannel).catch(() => []);
-  const postedIds = await loadPostedIds(client, requestChannel);
+  const postedRecords = await loadPostedRecords(client, requestChannel);
   const requests = messages
     .filter((message) => isFluxerScheduleRequest(message, config))
     .sort((a, b) => (a.createdTimestamp ?? 0) - (b.createdTimestamp ?? 0));
@@ -129,9 +147,9 @@ export async function processPendingFluxerScheduleRequests(client, config, deps 
       const result = await handleFluxerScheduleMessage(message, client, config, {
         ...deps,
         requestChannel,
-        postedIds,
+        postedRecords,
       });
-      if (result === "posted" || result === "already-posted") processed += 1;
+      if (result === "posted" || result === "updated" || result === "already-posted") processed += 1;
     } catch (error) {
       console.error("[fluxer] スケジュール画像の投稿依頼の処理に失敗しました:", error);
     }

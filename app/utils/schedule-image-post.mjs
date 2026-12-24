@@ -116,14 +116,33 @@ function parsePostedRecord(message) {
   return null;
 }
 
-async function fetchPostedRequestIds(requestChannel) {
-  const messages = await requestChannel.messages.fetch({ limit: 100 });
-  const posted = new Set();
-  for (const message of messages.values()) {
-    const record = parsePostedRecord(message);
-    if (record) posted.add(record.requestId);
+async function fetchPostedRecords(recordChannel) {
+  const records = [];
+  let before;
+  for (let page = 0; page < 10; page += 1) {
+    const messages = await recordChannel.messages.fetch({
+      limit: 100,
+      ...(before ? { before } : {}),
+    });
+    if (!messages.size) break;
+    for (const message of messages.values()) {
+      const record = parsePostedRecord(message);
+      if (record) records.push(record);
+    }
+    before = messages.last()?.id;
+    if (!before || messages.size < 100) break;
   }
-  return posted;
+  return records;
+}
+
+function latestRecordForMonth(records, year, month) {
+  return records.find(
+    (record) =>
+      Number(record.year) === year &&
+      Number(record.month) === month &&
+      typeof record.messageId === "string" &&
+      record.messageId
+  );
 }
 
 async function downloadAttachment(attachment, fetchImpl) {
@@ -171,7 +190,8 @@ export async function handleScheduleImageMessage(message, deps = {}) {
     (requestChannel.id === SCHEDULE_RECORD_CHANNEL_ID
       ? requestChannel
       : await client.channels.fetch(SCHEDULE_RECORD_CHANNEL_ID));
-  const postedIds = deps.postedIds ?? (await fetchPostedRequestIds(recordChannel));
+  const postedRecords = deps.postedRecords ?? (await fetchPostedRecords(recordChannel));
+  const postedIds = deps.postedIds ?? new Set(postedRecords.map((record) => record.requestId));
   if (postedIds.has(request.requestId)) {
     await message.delete().catch(() => {});
     return "already-posted";
@@ -180,10 +200,20 @@ export async function handleScheduleImageMessage(message, deps = {}) {
   const attachment = message.attachments?.first?.() ?? null;
   const image = await downloadAttachment(attachment, deps.fetchImpl ?? fetch);
   const file = new AttachmentBuilder(image, { name: request.filename });
-  const posted = await postChannel.send({
-    embeds: [buildScheduleEmbed(request)],
-    files: [file],
-  });
+  const payload = { embeds: [buildScheduleEmbed(request)], files: [file] };
+
+  // 同じ年月の投稿が既にあれば、新規投稿せずそのメッセージを編集して更新する。
+  let posted = null;
+  let updated = false;
+  const existing = latestRecordForMonth(postedRecords, request.year, request.month);
+  if (existing) {
+    const target = await postChannel.messages.fetch(existing.messageId).catch(() => null);
+    if (target) {
+      posted = await target.edit({ ...payload, attachments: [] });
+      updated = true;
+    }
+  }
+  if (!posted) posted = await postChannel.send(payload);
 
   // 二重投稿防止のため、依頼を消す前に投稿済み記録を残す。
   await recordChannel.send(
@@ -197,9 +227,9 @@ export async function handleScheduleImageMessage(message, deps = {}) {
   );
   await message.delete().catch(() => {});
   console.log(
-    `[schedule-image] ${request.year}年${request.month}月のスケジュール画像をembed投稿しました (messageId=${posted.id})`
+    `[schedule-image] ${request.year}年${request.month}月のスケジュール画像をembed${updated ? "編集して更新" : "投稿"}しました (messageId=${posted.id})`
   );
-  return "posted";
+  return updated ? "updated" : "posted";
 }
 
 // Bot停止中に届いた依頼や、投稿に失敗して残った依頼を拾う。
@@ -237,7 +267,7 @@ export async function processPendingScheduleImageRequests(client, deps = {}) {
         // 投稿記録はschedule-dbチャンネル側にあるため、依頼チャンネルの走査結果は渡さない。
         ...(requestChannel.id === SCHEDULE_RECORD_CHANNEL_ID ? { postedIds } : {}),
       });
-      if (result === "posted" || result === "already-posted") processed += 1;
+      if (result === "posted" || result === "updated" || result === "already-posted") processed += 1;
     } catch (error) {
       console.error("[schedule-image] 投稿依頼の処理に失敗しました:", error);
     }
