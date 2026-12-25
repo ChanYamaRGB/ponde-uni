@@ -94,7 +94,7 @@ export default async function startFluxerBot(env = process.env) {
     try {
       client.user?.setPresence({
         status: "online",
-        customStatus: { text: "!uni-help" },
+        customStatus: { text: "developed by @CRGB_2112" },
       });
     } catch (error) {
       console.error("[fluxer] ステータス設定に失敗しました:", error);

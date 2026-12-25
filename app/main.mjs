@@ -170,13 +170,13 @@ client.on("messageReactionRemove", async (reaction, user) => {
 
 function updatePresence() {
   if (!client.user) return;
-  const guildCount = client.guilds.cache.size;
 
   client.user.setPresence({
     activities: [
       {
-        name: `in ${guildCount} server`,
-        type: ActivityType.Watching
+        name: "developed by @CRGB_2112",
+        type: ActivityType.Custom,
+        state: "developed by @CRGB_2112"
       }
     ],
     status: "online"
