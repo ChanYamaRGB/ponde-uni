@@ -43,7 +43,7 @@ async function upsert(channel, entries, userId, mutate, create) {
     return entry;
   }
   mutate(entry.data);
-  await entry.message.edit(JSON.stringify(entry.data));
+  await entry.message.edit({ content: JSON.stringify(entry.data) });
   return entry;
 }
 
@@ -176,14 +176,14 @@ export async function handleScoreCommand(message, args, { client, config, reply,
   if (sub === "remove") {
     entry.data.points = Math.max(0, (entry.data.points ?? 0) - value);
     entry.data.usable = Math.max(0, (entry.data.usable ?? 0) - value);
-    await entry.message.edit(JSON.stringify(entry.data));
+    await entry.message.edit({ content: JSON.stringify(entry.data) });
     await reply(message, `${name} から **${value}pt 削除**しました（使用可能 **-${value}pt**）`);
     return true;
   }
 
   // usable add / remove（removeはマイナス突入OK。Discord版と同じ）
   entry.data.usable = (entry.data.usable ?? 0) + (type === "add" ? value : -value);
-  await entry.message.edit(JSON.stringify(entry.data));
+  await entry.message.edit({ content: JSON.stringify(entry.data) });
   await reply(
     message,
     type === "add"

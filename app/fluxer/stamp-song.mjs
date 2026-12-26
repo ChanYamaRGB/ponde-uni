@@ -90,7 +90,7 @@ export function createFluxerStampSong(deps = {}) {
         const channel = await loadSetting(client, config);
         const content = JSON.stringify({ kind: SETTING_KIND, enabled: nextEnabled });
         if (settingMessage) {
-          await settingMessage.edit(content);
+          await settingMessage.edit({ content });
         } else {
           settingMessage = await channel.send(content);
         }
