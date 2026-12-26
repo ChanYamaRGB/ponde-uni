@@ -156,14 +156,28 @@ async function deleteBoostPost(client, config) {
   if (!postChannel || !dbChannel) return;
 
   const record = await loadBoostRecord(client, dbChannel);
-  if (!record) return;
 
+  if (record) {
+    try {
+      const target = await postChannel.messages.fetch(record.data.messageId);
+      await target.delete();
+      console.log("[fluxer] ブースト告知を削除しました。");
+    } catch {}
+    await record.message.delete().catch(() => {});
+  }
+
+  // 記録更新の失敗などで記録に残らなかった告知も拾って消す。
+  // 告知チャンネルは他の告知と共用のため、自分が投稿した
+  // ブースト告知の本文と一致するものだけを対象にする。
   try {
-    const target = await postChannel.messages.fetch(record.data.messageId);
-    await target.delete();
-    console.log("[fluxer] ブースト告知を削除しました。");
+    const messages = await postChannel.messages.fetch({ limit: 50 });
+    for (const message of messages.values()) {
+      if (!isOwnRecord(client, message)) continue;
+      if (message.content?.trim() !== "# ブースト日です‼️") continue;
+      await message.delete().catch(() => {});
+      console.log("[fluxer] 記録にないブースト告知を削除しました。");
+    }
   } catch {}
-  await record.message.delete().catch(() => {});
 }
 
 export async function updateFluxerBoost(client, config, nowMs = Date.now()) {
