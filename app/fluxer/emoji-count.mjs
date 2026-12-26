@@ -200,7 +200,7 @@ export async function handleEmojiCountCommand(message, args, { client, config, r
       lines.push(...deleted.map((emoji) => `${emoji.name ? `:${emoji.name}:` : "（名称不明）"} ${emoji.count}`));
     }
     const text = lines.join("\n");
-    if (progressMessage?.edit) await progressMessage.edit(text).catch(() => reply(message, text));
+    if (progressMessage?.edit) await progressMessage.edit({ content: text }).catch(() => reply(message, text));
     else await reply(message, text);
   }
   return true;

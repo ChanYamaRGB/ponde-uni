@@ -107,7 +107,7 @@ export async function updateFluxerEvents(client, config, nowMs = Date.now()) {
             eventId: event.id,
             messageId: posted.id,
           };
-          await record.message.edit(JSON.stringify(record.data));
+          await record.message.edit({ content: JSON.stringify(record.data) });
         }
       } else {
         const posted = await postChannel.send({ files: [attachment(filePath)] });
@@ -211,7 +211,7 @@ export async function updateFluxerBoost(client, config, nowMs = Date.now()) {
   });
   const data = { kind: "fluxer-boost", messageId: posted.id, date: today };
   if (record) {
-    await record.message.edit(JSON.stringify(data));
+    await record.message.edit({ content: JSON.stringify(data) });
   } else {
     await dbChannel.send(JSON.stringify(data));
   }
