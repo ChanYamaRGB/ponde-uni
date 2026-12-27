@@ -6,7 +6,7 @@ export const data = new SlashCommandBuilder()
   .addIntegerOption(option =>
     option
       .setName("value")
-      .setDescription("最大値（1〜）")
+      .setDescription("1〜100000")
       .setRequired(true)
       .setMinValue(1)
       .setMaxValue(100000)
@@ -18,7 +18,7 @@ export async function execute(interaction) {
   // バリデーション
   if (value < 1) {
     return interaction.reply({
-      content: "数値は **1以上** を指定してください。（範囲 1～100000）",
+      content: "数値は **1以上** を指定してください。",
       ephemeral: true
     });
   }
